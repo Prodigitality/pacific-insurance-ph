@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowUpRight, FileCheck2, Inbox, Link2, Paperclip } from
 import type { InboxReviewData } from "@/lib/gmail/review";
 import type { InboxMessage } from "@/lib/repositories/inbox/inbox.entity";
 import { cn } from "@/lib/utils";
+import { formatInboxBodyText } from "@/lib/gmail/body-display";
 import { AttachmentControl, LinkMessageControl } from "./review-controls";
 import { ReplyControl } from "./reply-control";
 import { CorrectionControl } from "./correction-control";
@@ -14,13 +15,25 @@ const receiptTime = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", time
 export function InboxMessageDetail({ data, message }: { data: InboxReviewData; message: InboxMessage }) {
   const linked = !!message.targetId;
   const filedCount = Object.keys(message.filedParts).length;
+  const displayBody = formatInboxBodyText(message.bodyText);
   const stages = [
-    { title: "Unassigned", description: "Admin review only", Icon: Inbox, current: !linked, complete: linked },
-    { title: "Email linked", description: "Whole-email association only", Icon: Link2, current: linked && filedCount === 0, complete: filedCount > 0 },
-    { title: "Attachments filed", description: filedCount ? `${filedCount} original${filedCount === 1 ? "" : "s"} filed separately` : "Separate filing or checklist receipt", Icon: FileCheck2, current: filedCount > 0, complete: false },
+    { title: "Unassigned", Icon: Inbox, current: !linked, complete: linked },
+    { title: "Email linked", Icon: Link2, current: linked && filedCount === 0, complete: filedCount > 0 },
+    { title: "Attachments filed", Icon: FileCheck2, current: filedCount > 0, complete: false },
   ];
   return <article aria-labelledby="message-subject" className="min-w-0 overflow-hidden rounded-lg border border-border bg-card shadow-xs">
-    <div className="grid grid-cols-3 border-b border-border bg-surface-2" aria-label="Correspondence evidence state">{stages.map(({ title, description, Icon, current, complete }) => <div key={title} aria-current={current ? "step" : undefined} className={cn("min-w-0 border-r border-border px-3 py-3 last:border-r-0 max-[450px]:px-2", current ? title === "Unassigned" ? "bg-amber-soft text-amber" : "bg-green-soft text-green" : "text-subtle")}><div className="flex items-start gap-1.5 text-xs font-bold"><Icon size={14} className="shrink-0" aria-hidden="true" />{title}<span className="sr-only">{current ? ", current email evidence state" : complete ? ", recorded" : ", not recorded"}</span></div><p className="mt-1 text-[11px] leading-relaxed max-[450px]:hidden">{description}</p></div>)}</div>
+    <div className="border-b border-border-soft px-4 py-3" aria-label="Correspondence evidence state">
+      <ol className="flex flex-wrap items-center justify-center gap-2">
+        {stages.map(({ title, Icon, current, complete }, index) => (
+          <li key={title} aria-current={current ? "step" : undefined} className={cn("relative flex items-center gap-[5px] text-[11.5px]", current ? "font-bold" : "font-[550]", current ? !linked ? "text-amber" : "text-green" : complete ? "text-green" : "text-subtle")}>
+            {index > 0 && <span aria-hidden="true" className="mr-[3px] h-px w-3 shrink-0 bg-border-strong" />}
+            <Icon size={13} aria-hidden="true" />
+            <span>{title}</span>
+            <span className="sr-only">{current ? ", current state" : complete ? ", recorded" : ", not recorded"}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
     <div className="space-y-5 p-5 max-[640px]:p-4">
       <header>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-subtle"><span className="font-mono">GMAIL · INBOUND ORIGINAL</span><a href={`https://mail.google.com/mail/?authuser=admin%40pacificinsuranceph.com#all/${encodeURIComponent(message.gmailThreadId)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-hover underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">Open in Gmail<ArrowUpRight size={12} aria-hidden="true" /><span className="sr-only">(requires mailbox access, opens a new tab)</span></a></div>
@@ -41,7 +54,9 @@ export function InboxMessageDetail({ data, message }: { data: InboxReviewData; m
         {message.communicationId && <p className="mt-2 break-all font-mono text-[11px] text-subtle">Communication {message.communicationId}</p>}
         <CorrectionControl data={data} message={message} />
       </section>}
-      <section aria-label="Original message text" className="border-y border-border py-5"><p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-subtle">Message text</p><div className="whitespace-pre-wrap break-words text-[13.5px] leading-[1.8] [overflow-wrap:anywhere]">{message.bodyText || <p className="text-muted-foreground">No readable text was included in this message. The original may contain attachments.</p>}</div>{message.bodyTruncated && <p className="mt-4 rounded-md border border-amber-border bg-amber-soft p-2.5 text-xs text-amber">The message text exceeds the display limit and has been truncated. Review the complete original in Gmail if you have mailbox access.</p>}</section>
+      <section aria-label="Original message text" className="border-y border-border py-5"><p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-subtle">Message text</p>
+        <div className="max-w-[90ch] whitespace-pre-wrap break-words text-[13.5px] leading-[1.6] [overflow-wrap:anywhere]">{displayBody || <p className="text-muted-foreground">No readable text was included in this message. The original may contain attachments.</p>}</div>
+      {message.bodyTruncated && <p className="mt-4 rounded-md border border-amber-border bg-amber-soft p-2.5 text-xs text-amber">The message text exceeds the display limit and has been truncated. Review the complete original in Gmail if you have mailbox access.</p>}</section>
       <ReplyControl data={data} message={message} />
       {!linked && data.canLink && <LinkMessageControl data={data} message={message} />}
       <section aria-labelledby="attachments-heading"><h3 id="attachments-heading" className="mb-2 flex items-center gap-2 text-sm font-bold"><Paperclip size={15} aria-hidden="true" />Attachment filing and checklist receipts<span className="font-mono text-[11px] font-normal text-subtle">{message.attachments.length}</span></h3><p className="mb-3 text-xs leading-relaxed text-muted-foreground">File each original separately. A Supporting document does not satisfy a checklist item; a checklist receipt updates only the selected item and never verifies it.</p>{message.attachments.length > 0 ? <div className="space-y-3">{message.attachments.map((attachment) => <AttachmentControl key={attachment.partId} attachment={attachment} message={message} data={data} />)}</div> : <p className="text-xs text-muted-foreground">This message has no retained attachment parts.</p>}</section>

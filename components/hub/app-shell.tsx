@@ -94,8 +94,8 @@ export function AppShell({
               (sr-only labels, tooltips) with no positioned ancestor. Otherwise they resolve
               against the viewport, escape main's scroll clipping, and give the document
               blank scroll space below the 100vh shell. */}
-          <main className="relative col-start-2 row-start-2 min-w-0 overflow-y-auto bg-background">
-            <div className="mx-auto max-w-[1480px] px-7 pb-[60px] pt-[22px] max-[640px]:px-4">
+          <main className="relative col-start-2 row-start-2 min-h-0 min-w-0 overflow-y-auto bg-background has-[>.app-content>.mailbox-page]:overflow-hidden">
+            <div className="app-content mx-auto max-w-[1480px] px-7 pb-[60px] pt-[22px] max-[640px]:px-4 has-[>.mailbox-page]:h-full has-[>.mailbox-page]:min-h-0 has-[>.mailbox-page]:max-w-none has-[>.mailbox-page]:overflow-hidden has-[>.mailbox-page]:px-5 has-[>.mailbox-page]:py-4 max-[800px]:has-[>.mailbox-page]:p-3">
               {children}
             </div>
           </main>

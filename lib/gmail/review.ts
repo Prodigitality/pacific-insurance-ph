@@ -101,8 +101,9 @@ export async function getInboxReviewData(actorId: string, selectedId?: string, p
   const messages = rows.map(({ id, subject, fromAddress, fromName, receivedAt, isAutoReply, targetId, filedParts, attachments }) => ({
     id, subject, fromAddress, fromName, receivedAt, isAutoReply, targetId, filedParts, attachmentCount: attachments.length,
   }));
-  // Direct deep links cross the same SQL boundary independently of the current page.
-  const selected = selectedId ? await getScopedInboxMessage(selectedId, actor.id) : rows[0] ?? null;
+  // Only an explicit selection opens a message; direct deep links cross the same SQL boundary
+  // independently of the current page. Ordinary mailbox entry shows the list without a reader.
+  const selected = selectedId ? await getScopedInboxMessage(selectedId, actor.id) : null;
   const targets = await repository.listTargets(actor.id);
   const linkedTarget = selected?.targetId ? targets.find((target) => target.kind === selected.targetKind && target.id === selected.targetId) ?? null : null;
   const linkedBy = selected?.linkedBy ? await getUsersRepository().findById(selected.linkedBy) : null;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useReducer, useTransition } from "react";
+import { mailboxPaneVisible, withMailboxPane } from "@/lib/communications/mailbox-view";
 import { checkInboxFreshness, reduceInboxFreshness, startInboxFreshnessPolling } from "./inbox-freshness-poller";
 
 export function InboxFreshness({ revision, selectedMessageId, page }: { revision: string; selectedMessageId: string | null; page: number }) {
@@ -18,7 +19,8 @@ export function InboxFreshness({ revision, selectedMessageId, page }: { revision
   }), [revision]);
   const changed = state.revision !== revision;
   function refresh() {
-    const href = `/inbox?page=1${selectedMessageId ? `&message=${encodeURIComponent(selectedMessageId)}` : ""}`;
+    const pane = new URL(window.location.href).searchParams.getAll("pane");
+    const href = withMailboxPane(`/inbox?page=1${selectedMessageId ? `&message=${encodeURIComponent(selectedMessageId)}` : ""}`, mailboxPaneVisible(pane, selectedMessageId));
     startTransition(() => {
       if (page === 1 && window.location.pathname + window.location.search === href) router.refresh();
       else router.replace(href, { scroll: false });

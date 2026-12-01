@@ -1,8 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, Paperclip, Send } from "lucide-react";
+import {
+  AlertTriangle, ArrowLeft, ArrowRight, CheckCheck, CircleHelp, CircleX, Clock, ExternalLink, FileText, Paperclip, Search, Send, Unlink2,
+  type LucideIcon,
+} from "lucide-react";
 
 import { INPUT, SEL, TONE_BADGE } from "@/components/hub/primitives";
+import { withMailboxPane } from "@/lib/communications/mailbox-view";
 import {
   EMAIL_SEND_ERROR_MESSAGES, emailSendStatusLabel, gmailThreadUrl, SENDER_MAILBOX, type EmailSendState,
 } from "@/lib/communications/outbound-email.types";
@@ -12,10 +16,13 @@ import {
   type SentEmailDetail, type SentEmailFilters, type SentEmailPage, type SentEmailSummary,
 } from "@/lib/communications/sent-email.types";
 import { cn } from "@/lib/utils";
+import { MailboxPaneLayout } from "./mailbox-pane-layout";
 import { SentEmailCheck } from "./sent-email-check";
 
 const dateTime = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
+const rowDay = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", timeZone: "Asia/Manila" });
 const LINK = "font-semibold text-brand-hover underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring";
+const PAGE_LINK = "inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-brand-hover hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring";
 
 const STATE_TONE: Record<EmailSendState, string> = {
   accepted: TONE_BADGE.green,
@@ -25,12 +32,21 @@ const STATE_TONE: Record<EmailSendState, string> = {
   unknown: TONE_BADGE.amber,
 };
 
+/** Recorded send outcome only: none of these imply delivery or that the recipient read it. */
+const STATE_ICON: Record<EmailSendState, { Icon: LucideIcon; tone: string }> = {
+  accepted: { Icon: CheckCheck, tone: "text-green" },
+  prepared: { Icon: FileText, tone: "text-slate" },
+  sending: { Icon: Clock, tone: "text-blue" },
+  failed: { Icon: CircleX, tone: "text-red" },
+  unknown: { Icon: CircleHelp, tone: "text-amber" },
+};
+
 function StateBadge({ state }: { state: EmailSendState }) {
   return <span className={cn("inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10.5px] font-semibold", STATE_TONE[state])}>{SEND_STATE_SHORT_LABELS[state]}</span>;
 }
 
-function Warning({ children }: { children: string }) {
-  return <span className={cn("inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10.5px] font-semibold", TONE_BADGE.amber)}>{children}</span>;
+function RowFlag({ Icon, label, className }: { Icon: LucideIcon; label: string; className: string }) {
+  return <span title={label} className={cn("inline-flex items-center", className)}><Icon size={12} aria-hidden="true" /><span className="sr-only">{label}</span></span>;
 }
 
 /** Which recorded time a row's date is: never a delivery claim. */
@@ -47,31 +63,6 @@ function clientLabel(name: string, reference: string | null): string {
   return reference ? `${name} · ${reference}` : name;
 }
 
-function FilterForm({ filters }: { filters: SentEmailFilters }) {
-  return (
-    <form action={SENT_EMAIL_PATH} method="get" role="search" aria-label="Filter sent email" className="grid grid-cols-[minmax(200px,2fr)_minmax(150px,1fr)_minmax(140px,1fr)_minmax(140px,1fr)_auto] items-end gap-2 border-b border-border p-3 max-[900px]:grid-cols-2 max-[520px]:grid-cols-1">
-      <label className="text-[11px] font-semibold text-muted-foreground">Search recipient or subject
-        <input type="search" name="q" defaultValue={filters.query} maxLength={SENT_EMAIL_MAX_QUERY} placeholder="e.g. pacificcross.com.ph" className={cn(INPUT, "mt-1")} />
-      </label>
-      <label className="text-[11px] font-semibold text-muted-foreground">Status
-        <select name="status" defaultValue={filters.status} className={cn(SEL, "mt-1 w-full")}>
-          {SENT_EMAIL_STATUSES.map((status) => <option key={status} value={status}>{SENT_EMAIL_STATUS_LABELS[status]}</option>)}
-        </select>
-      </label>
-      <label className="text-[11px] font-semibold text-muted-foreground">From
-        <input type="date" max="9999-12-31" name="from" defaultValue={filters.from ?? ""} className={cn(INPUT, "mt-1")} />
-      </label>
-      <label className="text-[11px] font-semibold text-muted-foreground">To
-        <input type="date" max="9999-12-31" name="to" defaultValue={filters.to ?? ""} className={cn(INPUT, "mt-1")} />
-      </label>
-      <div className="flex gap-2 max-[900px]:col-span-2 max-[520px]:col-span-1">
-        <button type="submit" className="h-9 rounded-md bg-brand px-3 text-xs font-semibold text-on-brand hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Apply</button>
-        <Link href={SENT_EMAIL_PATH} className="inline-flex h-9 items-center rounded-md border border-border-strong bg-card px-3 text-xs font-semibold hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring">Clear</Link>
-      </div>
-    </form>
-  );
-}
-
 function describeFilters(filters: SentEmailFilters): string {
   const parts = [SENT_EMAIL_STATUS_LABELS[filters.status]];
   if (filters.query) parts.push(`matching “${filters.query}”`);
@@ -79,67 +70,108 @@ function describeFilters(filters: SentEmailFilters): string {
   return parts.join(" · ");
 }
 
-const COLUMNS = "grid-cols-[minmax(0,1.3fr)_minmax(0,1.7fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_3.5rem]";
-const ROW_COLUMNS = "min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1.7fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_3.5rem]";
-const HEADINGS = ["Recipient", "Subject", "Client / workflow", "Staff", "Date", "Status", "Files"];
-
-function Cell({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return <div className={cn("min-w-0", className)}><span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.06em] text-subtle min-[1000px]:sr-only">{label}</span>{children}</div>;
+/** One GET form: the visible search and the Filters disclosure submit together. Applying clears selection but keeps pane mode. */
+function SentToolbar({ filters, pageNumber, showPane }: { filters: SentEmailFilters; pageNumber: number; showPane: boolean }) {
+  const active = (filters.status !== DEFAULT_SENT_EMAIL_FILTERS.status ? 1 : 0) + (filters.from ? 1 : 0) + (filters.to ? 1 : 0);
+  return (
+    <form action={SENT_EMAIL_PATH} method="get" role="search" aria-label="Filter sent email" className="max-h-[50%] shrink-0 overflow-y-auto border-b border-border bg-card p-3">
+      <input type="hidden" name="pane" value={showPane ? "show" : "hide"} />
+      <div className="mb-3 flex items-center justify-between gap-3 text-[11px] tabular-nums text-subtle">
+        <span>Page <strong className="font-semibold text-foreground">{pageNumber}</strong></span>
+        <span>{SENT_EMAIL_PAGE_SIZE} / page</span>
+      </div>
+      <label className="flex h-9 items-center gap-2 rounded-[7px] border border-border-strong px-2.5 text-subtle focus-within:border-brand focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-brand-soft-2">
+        <span className="sr-only">Search recipient or subject</span>
+        <Search size={15} className="shrink-0" aria-hidden="true" />
+        <input type="search" name="q" defaultValue={filters.query} maxLength={SENT_EMAIL_MAX_QUERY} placeholder="Search" className="min-w-0 w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-subtle" />
+      </label>
+      <details className="group mt-3 text-[11.5px]">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1 py-0.5 font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <ArrowRight size={12} aria-hidden="true" className="transition-transform group-open:rotate-90" />
+          Filters{active > 0 && <span className="text-subtle"> · {active} active</span>}
+        </summary>
+        <div className="mt-2 grid grid-cols-2 items-end gap-2">
+          <label className="col-span-2 text-[11px] font-semibold text-muted-foreground">Status
+            <select name="status" defaultValue={filters.status} className={cn(SEL, "mt-1 w-full")}>
+              {SENT_EMAIL_STATUSES.map((status) => <option key={status} value={status}>{SENT_EMAIL_STATUS_LABELS[status]}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0 text-[11px] font-semibold text-muted-foreground">From
+            <input type="date" max="9999-12-31" name="from" defaultValue={filters.from ?? ""} className={cn(INPUT, "mt-1 px-2")} />
+          </label>
+          <label className="min-w-0 text-[11px] font-semibold text-muted-foreground">To
+            <input type="date" max="9999-12-31" name="to" defaultValue={filters.to ?? ""} className={cn(INPUT, "mt-1 px-2")} />
+          </label>
+          <div className="col-span-2 flex gap-2">
+            <button type="submit" className="h-8 rounded-md bg-brand px-3 text-xs font-semibold text-on-brand hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Apply</button>
+            <Link href={withMailboxPane(SENT_EMAIL_PATH, showPane)} scroll={false} className="inline-flex h-8 items-center rounded-md border border-border-strong bg-card px-3 text-xs font-semibold hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring">Clear</Link>
+          </div>
+        </div>
+      </details>
+    </form>
+  );
 }
 
-function SentList({ filters, page }: { filters: SentEmailFilters; page: SentEmailPage }) {
-  const { messages } = page;
+function SentRow({ row, filters, selected }: { row: SentEmailSummary; filters: SentEmailFilters; selected: boolean }) {
+  const { Icon, tone } = STATE_ICON[row.effectiveState];
+  const state = SEND_STATE_SHORT_LABELS[row.effectiveState];
+  const subject = row.subject || "(No subject)";
+  const recorded = `${occurredLabel(row)} ${dateTime.format(new Date(row.occurredAt))}`;
+  return (
+    <li>
+      <Link href={withMailboxPane(sentEmailUrl(filters, row.id), true)} scroll={false} aria-current={selected ? "page" : undefined} className="grid min-h-10 grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 border-b border-border-soft px-3 py-[5px] text-foreground no-underline hover:bg-hover aria-[current=page]:bg-brand-soft focus-visible:relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+        <span title={state} className={cn("flex items-center justify-center", tone)}><Icon size={14} aria-hidden="true" /><span className="sr-only">{state}</span></span>
+        <span className="grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] items-baseline gap-1.5">
+          <span className="truncate text-xs font-[650] text-foreground" title={row.recipient}>{row.recipient}</span>
+          <span className="truncate text-xs font-medium text-muted-foreground" title={subject}>{subject}</span>
+        </span>
+        <span className="flex items-center gap-[5px] text-subtle">
+          {row.effectsPending && <RowFlag Icon={AlertTriangle} label="Workflow update pending" className="text-amber" />}
+          {row.threadMismatch && <RowFlag Icon={Unlink2} label="Different Gmail thread" className="text-amber" />}
+          {row.attachmentCount > 0 && <RowFlag Icon={Paperclip} label={`${row.attachmentCount} attachments`} className="" />}
+          <span className="sr-only">{occurredLabel(row)}</span>
+          <time dateTime={row.occurredAt} title={recorded} className="whitespace-nowrap text-[10px] tabular-nums">{rowDay.format(new Date(row.occurredAt))}</time>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function SentList({ filters, filterError, page, selectedId, showPane }: {
+  filters: SentEmailFilters;
+  filterError: string | null;
+  page: SentEmailPage | null;
+  selectedId: string | null;
+  showPane: boolean;
+}) {
   return (
     <>
-      <div aria-hidden="true" className={cn("grid gap-3 border-b border-border bg-surface-2 px-3 py-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-subtle max-[999px]:hidden", COLUMNS)}>
-        {HEADINGS.map((heading) => <span key={heading}>{heading}</span>)}
+      <SentToolbar filters={filters} pageNumber={page?.page ?? filters.page} showPane={showPane} />
+      <div aria-label="Email list" role="region" tabIndex={0} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+        {filterError ? (
+          <div role="alert" className={cn("m-3 rounded-md border p-4 text-[13px]", TONE_BADGE.amber)}>
+            <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={15} aria-hidden="true" />Invalid filters</p>
+            <p className="mt-1">{filterError}</p>
+            <Link href={withMailboxPane(SENT_EMAIL_PATH, showPane)} scroll={false} className={cn(LINK, "mt-2 inline-block")}>Clear filters</Link>
+          </div>
+        ) : page && (page.messages.length === 0 ? (
+          <div className="p-6 text-[13px] leading-relaxed text-muted-foreground">
+            <Send size={24} className="mb-3 text-subtle" aria-hidden="true" />
+            <p className="font-semibold text-foreground">{page.page > 1 ? "No emails on this page" : "No emails match these filters"}</p>
+            <p className="mt-1">Showing: {describeFilters(filters)}. {page.page > 1 ? "Return to the previous page." : "Try another status, search or date range."}</p>
+          </div>
+        ) : (
+          <ul aria-label="Sent emails" className="[&>li:last-child>a]:border-b-0">
+            {page.messages.map((row) => <SentRow key={row.id} row={row} filters={filters} selected={row.id === selectedId} />)}
+          </ul>
+        ))}
       </div>
-      {messages.length === 0 ? (
-        <div className="p-6 text-[13px] leading-relaxed text-muted-foreground">
-          <Send size={24} className="mb-3 text-subtle" aria-hidden="true" />
-          <p className="font-semibold text-foreground">{page.page > 1 ? "No emails on this page" : "No emails match these filters"}</p>
-          <p className="mt-1">Showing: {describeFilters(filters)}. {page.page > 1 ? "Return to the previous page." : "Try another status, search or date range."}</p>
-        </div>
-      ) : (
-        <ul aria-label="Sent emails">
-          {messages.map((row) => (
-            <li key={row.id} className={cn("grid grid-cols-2 items-start gap-3 border-b border-border px-3 py-2.5 text-[12.5px] last:border-b-0 hover:bg-hover max-[520px]:grid-cols-1", ROW_COLUMNS)}>
-              <Cell label="Recipient"><span className="block break-all font-semibold">{row.recipient}</span></Cell>
-              <Cell label="Subject">
-                <Link href={sentEmailUrl(filters, row.id)} className={cn(LINK, "line-clamp-2 break-words text-foreground")}>{row.subject || "(No subject)"}</Link>
-                {(row.effectsPending || row.threadMismatch) && <div className="mt-1 flex flex-wrap gap-1">
-                  {row.effectsPending && <Warning>Workflow update pending</Warning>}
-                  {row.threadMismatch && <Warning>Different Gmail thread</Warning>}
-                </div>}
-              </Cell>
-              <Cell label="Client / workflow">
-                <span className="block truncate">{clientLabel(row.clientName, row.clientReference)}</span>
-                <span className="block truncate text-[11.5px] text-muted-foreground">{originLabel(row.originType)}</span>
-              </Cell>
-              <Cell label="Staff"><span className="block truncate">{row.actorName}</span></Cell>
-              <Cell label="Date">
-                <time dateTime={row.occurredAt} className="block">{dateTime.format(new Date(row.occurredAt))}</time>
-                <span className="block text-[11px] text-subtle">{occurredLabel(row)}</span>
-              </Cell>
-              <Cell label="Status"><StateBadge state={row.effectiveState} /></Cell>
-              <Cell label="Files">
-                {row.attachmentCount > 0
-                  ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Paperclip size={12} aria-hidden="true" />{row.attachmentCount}<span className="sr-only"> attachments</span></span>
-                  : <span className="text-subtle">—<span className="sr-only">No attachments</span></span>}
-              </Cell>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(page.page > 1 || page.hasNext) && (
-        <nav aria-label="Sent email pages" className="flex items-center justify-between gap-2 border-t border-border px-3 py-2.5 text-xs font-semibold">
+      {page && (page.page > 1 || page.hasNext) && (
+        <nav aria-label="Sent email pages" className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2.5 text-xs font-semibold">
           {page.page > 1
-            ? <Link href={sentEmailUrl({ ...filters, page: page.page - 1 })} className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-brand-hover hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft size={13} aria-hidden="true" />Newer</Link>
-            : <span aria-disabled="true" className="inline-flex items-center gap-1 px-2 py-1.5 text-subtle"><ArrowLeft size={13} aria-hidden="true" />Newer</span>}
-          <span className="text-[11px] font-normal text-subtle">Page {page.page} · {SENT_EMAIL_PAGE_SIZE} per page</span>
-          {page.hasNext
-            ? <Link href={sentEmailUrl({ ...filters, page: page.page + 1 })} className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-brand-hover hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring">Older<ArrowRight size={13} aria-hidden="true" /></Link>
-            : <span aria-disabled="true" className="inline-flex items-center gap-1 px-2 py-1.5 text-subtle">Older<ArrowRight size={13} aria-hidden="true" /></span>}
+            ? <Link href={withMailboxPane(sentEmailUrl({ ...filters, page: page.page - 1 }), showPane)} scroll={false} className={PAGE_LINK}><ArrowLeft size={13} aria-hidden="true" />Newer</Link>
+            : <span />}
+          {page.hasNext && <Link href={withMailboxPane(sentEmailUrl({ ...filters, page: page.page + 1 }), showPane)} scroll={false} className={PAGE_LINK}>Older<ArrowRight size={13} aria-hidden="true" /></Link>}
         </nav>
       )}
     </>
@@ -156,7 +188,7 @@ function SentDetail({ detail, backHref }: { detail: SentEmailDetail; backHref: s
   const error = email.state === "failed" || email.state === "unknown" ? (email.errorCode && EMAIL_SEND_ERROR_MESSAGES[email.errorCode]) : null;
   return (
     <article aria-labelledby="sent-detail-subject" className="p-4">
-      <Link href={backHref} className={cn(LINK, "mb-3 inline-flex items-center gap-1 text-xs")}><ArrowLeft size={13} aria-hidden="true" />Back to list</Link>
+      <Link href={backHref} scroll={false} className={cn(LINK, "mb-3 inline-flex items-center gap-1 text-xs")}><ArrowLeft size={13} aria-hidden="true" />Back to list</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 id="sent-detail-subject" className="min-w-0 break-words text-lg font-bold">{email.subject || "(No subject)"}</h2>
         <div className="flex flex-wrap items-center gap-2"><StateBadge state={email.state} />
@@ -201,34 +233,32 @@ function SentDetail({ detail, backHref }: { detail: SentEmailDetail; backHref: s
 }
 
 export function SentEmailWorkspace({
-  filters, filterError, page, detail,
+  filters, filterError, page, detail, showPane,
 }: {
   filters: SentEmailFilters;
   filterError: string | null;
   page: SentEmailPage | null;
   detail: SentEmailDetail | null;
+  showPane: boolean;
 }) {
+  const listFilters = filterError ? DEFAULT_SENT_EMAIL_FILTERS : filters;
   return (
-    <section aria-labelledby="sent-title">
-      <header className="mb-4">
-        <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"><Send size={14} aria-hidden="true" /> Outgoing evidence</div>
-        <h1 id="sent-title" className="text-[27px] font-bold tracking-[-0.035em]">Sent email</h1>
-        <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">Emails sent through the CRM, including Pacific Cross correspondence. Messages sent directly in Gmail are not included.</p>
-      </header>
-      <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card shadow-xs">
-        {detail ? <SentDetail detail={detail} backHref={sentEmailUrl(filterError ? DEFAULT_SENT_EMAIL_FILTERS : filters)} /> : (
-          <>
-            <FilterForm filters={filterError ? DEFAULT_SENT_EMAIL_FILTERS : filters} />
-            {filterError ? (
-              <div role="alert" className={cn("m-3 rounded-md border p-4 text-[13px]", TONE_BADGE.amber)}>
-                <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={15} aria-hidden="true" />Invalid filters</p>
-                <p className="mt-1">{filterError}</p>
-                <Link href={SENT_EMAIL_PATH} className={cn(LINK, "mt-2 inline-block")}>Clear filters</Link>
-              </div>
-            ) : page && <SentList filters={filters} page={page} />}
-          </>
-        )}
-      </div>
+    <section aria-label="Sent email" className="flex min-h-0 flex-1 flex-col">
+      <MailboxPaneLayout
+        showPane={showPane}
+        controlsId="sent-reading-pane"
+        listLabel="Sent email list"
+        list={<SentList filters={listFilters} filterError={filterError} page={page} selectedId={detail?.email.id ?? null} showPane={showPane} />}
+        detail={detail
+          ? <SentDetail key={detail.email.id} detail={detail} backHref={withMailboxPane(sentEmailUrl(listFilters), false)} />
+          : (
+            <div className="flex min-h-full flex-col items-center justify-center px-6 text-center">
+              <Send size={32} className="mb-4 text-subtle" aria-hidden="true" />
+              <h2 className="text-base font-semibold">Outgoing evidence, as recorded</h2>
+              <p className="mt-2 max-w-sm text-[13px] leading-relaxed text-muted-foreground">Select an email to review its send outcome, exact message and attachments. Only emails sent through the CRM are listed; messages sent directly in Gmail are not included.</p>
+            </div>
+          )}
+      />
     </section>
   );
 }
