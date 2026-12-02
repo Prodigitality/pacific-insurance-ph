@@ -53,6 +53,9 @@ import {
 
 /** A reason Create is blocked: the wizard step and control that fix it, and its inline message. */
 type WizardBlocker = Blocker & { step: number; target: string; hint?: string };
+/** Step-rail progress ring geometry (24px box, 2.5px stroke). */
+const RING_RADIUS = 10.5;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const NO_FLAGS: ReadonlyMap<string, string> = new Map();
 
 /**
@@ -456,24 +459,29 @@ export function NewApplicationWizard({
   const identityStep = pickingClient ? 1 : blockerStep(2);
   const nameTarget = pickingClient ? "wiz-client-search" : f.category === "hmo" ? "wiz-company-name" : "wiz-first-name";
   const contactTarget = pickingClient ? "wiz-client-search" : f.category === "hmo" ? "wiz-company-mobile" : "wiz-mobile";
-  const createBlockers: WizardBlocker[] = [
-    ...(!hasName ? [{ label: "Client name", step: identityStep, target: nameTarget }] : []),
-    ...(!hasContact ? [{ label: "Email or mobile", step: identityStep, target: contactTarget }] : []),
-    ...(!activeProduct ? [{ label: "Active product", step: 1, target: "wiz-product" }] : []),
-    ...(!f.appType ? [{ label: "Application type", step: 1, target: "wiz-app-type" }] : []),
-    ...(!f.source ? [{ label: "Source", step: 1, target: "wiz-source" }] : []),
-    ...(groupTooFew ? [{ label: "At least 3 group members", step: 3, target: "wiz-members", hint: "Add at least 3 members" }] : []),
-    ...(f.category === "travel" && !f.destination ? [{ label: "Destination", step: blockerStep(3), target: "wiz-destination" }] : []),
-    ...(f.category === "travel" && !f.departure ? [{ label: "Departure date", step: blockerStep(3), target: "wiz-departure" }] : []),
-    ...(f.category === "travel" && !f.returnDate ? [{ label: "Return date", step: blockerStep(3), target: "wiz-return" }] : []),
-    ...(f.category === "travel" && f.departure && f.returnDate && f.returnDate < f.departure
-      ? [{ label: "Return date after departure", step: blockerStep(3), target: "wiz-return", hint: "Must be after the departure date" }]
-      : []),
-    ...(f.category === "travel" && !f.travelers.some((traveler) => traveler.name.trim()) ? [{ label: "A named traveler", step: blockerStep(3), target: "wiz-travelers", hint: "Name at least one traveler" }] : []),
-    ...(f.category === "health" && !activeHealthPlan ? [{ label: "Matching active plan option", step: 3, target: "wiz-plan-option" }] : []),
-    ...(isSelectProduct(f.productName) && !isSelectVariant(f.selectVariant) ? [{ label: "Select variant", step: 3, target: "wiz-select-variant" }] : []),
-    ...(f.category === "health" && !f.coverage ? [{ label: "Coverage type", step: 3, target: "wiz-coverage" }] : []),
+  // Every required-to-create check, met or not: Create's "Still needed" list is the unmet ones, and
+  // the step rail draws each step's share of met checks as its progress ring.
+  const requiredChecks: (WizardBlocker & { met: boolean })[] = [
+    { label: "Client name", step: identityStep, target: nameTarget, met: hasName },
+    { label: "Email or mobile", step: identityStep, target: contactTarget, met: hasContact },
+    { label: "Active product", step: 1, target: "wiz-product", met: !!activeProduct },
+    { label: "Application type", step: 1, target: "wiz-app-type", met: !!f.appType },
+    { label: "Source", step: 1, target: "wiz-source", met: !!f.source },
+    ...(f.category === "hmo" ? [{ label: "At least 3 group members", step: 3, target: "wiz-members", hint: "Add at least 3 members", met: !groupTooFew }] : []),
+    ...(f.category === "travel" ? [
+      { label: "Destination", step: blockerStep(3), target: "wiz-destination", met: !!f.destination },
+      { label: "Departure date", step: blockerStep(3), target: "wiz-departure", met: !!f.departure },
+      { label: "Return date", step: blockerStep(3), target: "wiz-return", met: !!f.returnDate },
+      ...(f.departure && f.returnDate
+        ? [{ label: "Return date after departure", step: blockerStep(3), target: "wiz-return", hint: "Must be after the departure date", met: f.returnDate >= f.departure }]
+        : []),
+      { label: "A named traveler", step: blockerStep(3), target: "wiz-travelers", hint: "Name at least one traveler", met: f.travelers.some((traveler) => traveler.name.trim()) },
+    ] : []),
+    ...(f.category === "health" ? [{ label: "Matching active plan option", step: 3, target: "wiz-plan-option", met: !!activeHealthPlan }] : []),
+    ...(isSelectProduct(f.productName) ? [{ label: "Select variant", step: 3, target: "wiz-select-variant", met: isSelectVariant(f.selectVariant) }] : []),
+    ...(f.category === "health" ? [{ label: "Coverage type", step: 3, target: "wiz-coverage", met: !!f.coverage }] : []),
   ];
+  const createBlockers: WizardBlocker[] = requiredChecks.filter((check) => !check.met).map(({ label, step, target, hint }) => ({ label, step, target, hint }));
   const canCreate = !pending && createBlockers.length === 0;
 
   // H3a: the product decides every later step (details, requirements), so it is chosen first.
@@ -692,33 +700,52 @@ export function NewApplicationWizard({
             <span className="text-[12.5px] font-bold">Pacific Insurance PH</span>
           </div>
           <div className="text-[17px] font-bold tracking-[-0.01em]">New Client Application</div>
+          {/* Each number's outline is its step's progress ring: the share of that step's required
+              fields already filled (a convert arrives with lead and product filled, so Step 1 starts
+              part-way round). Steps with no required fields fill when finished with Next. */}
           <div className="mt-5 flex flex-col gap-1">
-            {steps.map((s) => (
-              <button
-                key={s.n}
-                onClick={() => go(s.n)}
-                disabled={s.n > 1 && !productChosen}
-                title={s.n > 1 && !productChosen ? "Choose a product in Step 1 first" : undefined}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors",
-                  currentStep === s.n ? "bg-brand-soft" : "hover:bg-hover",
-                )}
-              >
-                <span
+            {steps.map((s) => {
+              const checks = requiredChecks.filter((check) => check.step === s.n);
+              const met = checks.filter((check) => check.met).length;
+              const fraction = checks.length ? met / checks.length : stepDone(s.n) ? 1 : 0;
+              const complete = fraction === 1 && (checks.length > 0 || stepDone(s.n));
+              const current = currentStep === s.n;
+              const locked = s.n > 1 && !productChosen;
+              const progressText = checks.length ? `${met} of ${checks.length} required filled` : complete ? "done" : "nothing required";
+              return (
+                <button
+                  key={s.n}
+                  onClick={() => go(s.n)}
+                  disabled={locked}
+                  aria-current={current ? "step" : undefined}
+                  aria-label={`Step ${s.n}, ${s.label}: ${progressText}`}
+                  title={locked ? "Choose a product in Step 1 first" : checks.length ? `${met} of ${checks.length} required fields filled` : undefined}
                   className={cn(
-                    "grid size-6 shrink-0 place-items-center rounded-full text-[11.5px] font-bold",
-                    stepDone(s.n)
-                      ? "bg-brand text-white"
-                      : currentStep === s.n
-                        ? "border-2 border-brand text-brand"
-                        : "border border-border-strong text-subtle",
+                    "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60",
+                    current ? "bg-brand-soft" : "hover:bg-hover",
                   )}
                 >
-                  {stepDone(s.n) ? <I.check size={13} /> : s.n}
-                </span>
-                <span className={cn("text-[12.5px] font-[650]", currentStep === s.n ? "text-brand-hover" : "")}>{s.label}</span>
-              </button>
-            ))}
+                  <span className="relative grid size-6 shrink-0 place-items-center" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" className="absolute inset-0 size-6 -rotate-90">
+                      <circle cx="12" cy="12" r={RING_RADIUS} strokeWidth={2.5} fill={complete ? "var(--brand)" : "none"} stroke={complete ? "var(--brand)" : "var(--border-strong)"} />
+                      {!complete && fraction > 0 && (
+                        <circle cx="12" cy="12" r={RING_RADIUS} strokeWidth={2.5} fill="none" stroke="var(--brand)" strokeLinecap="round"
+                          strokeDasharray={`${fraction * RING_LENGTH} ${RING_LENGTH}`} className="transition-[stroke-dasharray] duration-300 ease-out" />
+                      )}
+                    </svg>
+                    <span className={cn("relative text-[11.5px] font-bold tabular-nums", complete ? "text-white" : current || fraction > 0 ? "text-brand-hover" : "text-subtle")}>
+                      {complete ? <I.check size={13} /> : s.n}
+                    </span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className={cn("block text-[12.5px] font-[650]", current ? "text-brand-hover" : "")}>{s.label}</span>
+                    {checks.length > 0 && !complete && met > 0 && (
+                      <span className="block text-[11px] font-[550] tabular-nums text-subtle">{met} of {checks.length} filled</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <div className="mt-auto rounded-md border border-border-soft bg-card px-3 py-2.5 text-[11.5px]">
             <span className="text-subtle">Initial status</span>

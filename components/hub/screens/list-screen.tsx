@@ -3,13 +3,16 @@
 /**
  * Generic filterable + sortable list screen. Presentational shell used by the
  * live list screens (operations, payments, commissions); callers supply the data.
+ * A viewport work surface (DESIGN.md): header, figures and toolbar stay put while
+ * the rows scroll inside the card.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Menu } from "@base-ui/react/menu";
+import { useMemo, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 import { escapeCsv } from "@/lib/exports/sheet-utils";
 import { cn } from "@/lib/utils";
-import { Btn, Card, PageHead, StatStrip, type Stat } from "../primitives";
+import { Btn, Card, GlanceBand, PageHead, type Stat } from "../primitives";
 
 export type { Stat };
 import { I } from "../icons";
@@ -28,7 +31,7 @@ export interface Column<T> {
 
 interface ListScreenProps<T extends FilterableRow> {
   title: string;
-  sub: string;
+  sub: ReactNode;
   icon: LucideIcon;
   stats?: Stat[];
   filters?: string[];
@@ -41,8 +44,8 @@ interface ListScreenProps<T extends FilterableRow> {
   filters2Label?: string;
   /** Extra row predicate, ANDed after the chip filters and before text search; `rows` still drives counts. */
   rowMatches?: (row: T) => boolean;
-  /** Extra filter controls, shown in a wrapping row between the toolbar and the table. */
-  filterBar?: ReactNode;
+  /** Extra filter controls placed in the toolbar itself, right after search. */
+  toolbarFilters?: ReactNode;
   rows: T[];
   columns: Column<T>[];
   defaultSort: { key: keyof T; dir: "asc" | "desc" };
@@ -51,32 +54,54 @@ interface ListScreenProps<T extends FilterableRow> {
   /** Fired by the primary action button (wired screens open a drawer here). */
   onPrimary?: () => void;
   secondaryActions?: ReactNode;
+  /** Sibling-view switch (e.g. Collections / Commissions), first in the header actions beside Export. */
+  viewSwitch?: ReactNode;
   emptyText?: string;
 }
 
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick?: () => void;
-  children: ReactNode;
+const triggerCls = (active: boolean) =>
+  cn(
+    "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25 data-[popup-open]:border-brand",
+    active ? "border-brand bg-brand-soft text-brand-hover" : "border-border-strong bg-card text-muted-foreground hover:text-foreground",
+  );
+
+/** A dropdown of mutually exclusive filter values, each with its row count; portalled so the list never clips it. */
+function FilterMenu({ label, options, value, onChange, count }: {
+  label: ReactNode;
+  options: string[];
+  value: string;
+  onChange: (value: string) => void;
+  count: (option: string) => number;
 }) {
   return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-[12.5px] font-semibold transition-colors",
-        active
-          ? "border-transparent bg-brand-soft text-brand-hover"
-          : "border-border-strong bg-card text-muted-foreground hover:bg-hover",
-      )}
-    >
-      {children}
-    </button>
+    <Menu.Root>
+      <Menu.Trigger className={triggerCls(value !== "All" && options.includes(value))}>
+        {label}
+        <I.chevDown size={14} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="bottom" align="start" sideOffset={6} className="z-50 outline-none">
+          <Menu.Popup className="max-h-[min(420px,70vh)] w-[240px] overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-pop outline-none">
+            <Menu.RadioGroup value={value} onValueChange={(v) => onChange(v as string)}>
+              {options.map((option) => (
+                <Menu.RadioItem key={option} value={option} className="flex w-full cursor-default items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] text-foreground outline-none data-[highlighted]:bg-hover">
+                  <span className="grid size-4 place-items-center">
+                    <Menu.RadioItemIndicator><I.check size={14} className="text-brand-hover" /></Menu.RadioItemIndicator>
+                  </span>
+                  <span className="flex-1">{option}</span>
+                  <span className="text-[12px] tabular-nums text-muted-foreground">{count(option)}</span>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
+
+/** How many leading status filters (after All) sit in the segmented control; the rest go behind More. */
+const SEGMENTED_STATUSES = 3;
 
 export function ListScreen<T extends FilterableRow>({
   title,
@@ -89,7 +114,7 @@ export function ListScreen<T extends FilterableRow>({
   filters2,
   filters2Label,
   rowMatches,
-  filterBar,
+  toolbarFilters,
   rows,
   columns,
   defaultSort,
@@ -97,21 +122,14 @@ export function ListScreen<T extends FilterableRow>({
   primaryAction,
   onPrimary,
   secondaryActions,
+  viewSwitch,
   emptyText,
 }: ListScreenProps<T>) {
   const [q, setQ] = useState("");
   const [activeFilter, setActiveFilter] = useState(defaultFilter ?? "All");
   const [activeFilter2, setActiveFilter2] = useState("All");
-  const [filterOpen, setFilterOpen] = useState(false);
-  const filterRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const h = (e: MouseEvent) => {
-      if (filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
+  /** Rows matching one status option, before the other filters; shown beside each option. */
+  const statusCount = (f: string) => (f === "All" ? rows.length : rows.filter((r) => (filterMatches ? filterMatches(r, f) : r._filter === f)).length);
 
   let view = rows;
   if (filters && activeFilter !== "All") {
@@ -148,13 +166,14 @@ export function ListScreen<T extends FilterableRow>({
   );
 
   return (
-    <div>
+    <div className="viewport-page flex h-full min-h-0 flex-col overflow-y-auto">
       <PageHead
         icon={icon}
         title={title}
         sub={sub}
         actions={
           <>
+            {viewSwitch}
             <Btn onClick={exportCsv}>
               <I.download size={15} /> Export
             </Btn>
@@ -167,74 +186,52 @@ export function ListScreen<T extends FilterableRow>({
           </>
         }
       />
+      {/* PageHead hides its actions below 900px; the view switch is navigation, so it stays reachable. */}
+      {viewSwitch && <div className="mb-3 shrink-0 min-[901px]:hidden">{viewSwitch}</div>}
 
-      {stats && <StatStrip stats={stats} className="mb-4" />}
-
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border-soft px-4 py-[13px]">
-          <div className="flex h-9 min-w-[200px] flex-1 items-center gap-2.5 rounded-md border border-border-strong bg-surface px-3 text-muted-foreground focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/20 max-[900px]:max-w-none sm:max-w-[320px]">
+      <Card className="flex min-h-[280px] flex-1 flex-col overflow-hidden">
+        {stats && <GlanceBand stats={stats} />}
+        {/* One line: search, page filters (e.g. Renewal date), status segments + More, second filter, count. */}
+        <div className="flex shrink-0 items-center gap-2.5 border-b border-border-soft px-4 py-[11px] max-[900px]:flex-wrap">
+          <div className="flex h-9 min-w-[160px] max-w-[300px] flex-1 items-center gap-2.5 rounded-md border border-border-strong bg-surface px-3 text-muted-foreground focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/20 max-[900px]:max-w-none">
             <I.search size={16} />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={`Search ${title.toLowerCase()}…`}
-              className="w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-subtle"
-            />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${title.toLowerCase()}…`} aria-label={`Search ${title.toLowerCase()}`} className="w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-subtle" />
           </div>
+          {toolbarFilters}
           {filters && (
-            <div className="flex flex-wrap gap-2">
-              {["All", ...filters].map((f) => (
-                <Chip key={f} active={activeFilter === f} onClick={() => setActiveFilter(f)}>
-                  {f}
-                </Chip>
-              ))}
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div role="group" aria-label="Status" className="flex rounded-md border border-border bg-surface-3 p-0.5">
+                {["All", ...filters].slice(0, SEGMENTED_STATUSES + 1).map((f) => (
+                  <button key={f} type="button" aria-pressed={activeFilter === f} onClick={() => setActiveFilter(f)} className={cn("inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30", activeFilter === f ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground")}>
+                    {f}
+                    <span className="text-[11px] tabular-nums text-subtle">{statusCount(f)}</span>
+                  </button>
+                ))}
+              </div>
+              {filters.length > SEGMENTED_STATUSES && (
+                <FilterMenu
+                  label={filters.slice(SEGMENTED_STATUSES).includes(activeFilter) ? activeFilter : "More"}
+                  options={filters.slice(SEGMENTED_STATUSES)}
+                  value={activeFilter}
+                  onChange={setActiveFilter}
+                  count={statusCount}
+                />
+              )}
             </div>
           )}
-          <div className="ml-auto flex items-center gap-2">
-            {filters2 && (
-              <div className="relative" ref={filterRef}>
-                <Chip active={filterOpen || activeFilter2 !== "All"} onClick={() => setFilterOpen((o) => !o)}>
-                  <I.filter size={15} /> Filters
-                  {activeFilter2 !== "All" && (
-                    <span className="grid size-[17px] place-items-center rounded-full bg-brand text-[11px] font-bold text-white">
-                      1
-                    </span>
-                  )}
-                </Chip>
-                {filterOpen && (
-                  <div className="absolute right-0 top-[38px] z-40 w-[280px] rounded-md border border-border bg-card p-3 shadow-pop">
-                    <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.07em] text-faint">
-                      {filters2Label ?? "Filter"}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {["All", ...filters2].map((f) => (
-                        <Chip key={f} active={activeFilter2 === f} onClick={() => setActiveFilter2(f)}>
-                          {f}
-                        </Chip>
-                      ))}
-                    </div>
-                    {activeFilter2 !== "All" && (
-                      <button
-                        onClick={() => setActiveFilter2("All")}
-                        className="mt-2.5 text-[12px] font-semibold text-brand-hover hover:text-brand"
-                      >
-                        Clear filters
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            <span className="whitespace-nowrap text-[12.5px] font-semibold text-subtle">
-              {sorted.length} of {rows.length}
-            </span>
-          </div>
+          {filters2 && (
+            <FilterMenu
+              label={<>{filters2Label ?? "Filter"}: <span className="font-bold">{activeFilter2}</span></>}
+              options={["All", ...filters2]}
+              value={activeFilter2}
+              onChange={setActiveFilter2}
+              count={(f) => (f === "All" ? rows.length : rows.filter((r) => r._filter2 === f).length)}
+            />
+          )}
+          <span className="ml-auto shrink-0 whitespace-nowrap text-[12.5px] font-semibold text-subtle">{sorted.length} of {rows.length}</span>
         </div>
-        {filterBar && (
-          <div className="flex flex-wrap items-end gap-3 border-b border-border-soft px-4 py-[11px]">{filterBar}</div>
-        )}
 
-        <Table stickyNameColumn={stickyNameColumn}>
+        <Table stickyNameColumn={stickyNameColumn} className="min-h-0 flex-1 overflow-auto overscroll-contain">
           <thead>
             <tr>
               {columns.map((c) => (

@@ -211,9 +211,24 @@ Each family is a base colour for text and dots, a wash for the background, and a
 
 ## Layout
 
-A fixed left sidebar (262px drawer on small screens, collapsible to an icon rail) beside a scrolling content column on the Morning Desk. Screens open with a page header (icon tile, title, one-line subtitle, actions on the right), an optional stat strip, then cards. Contact profiles and records use a main column of cards with a narrower side column for tracking cards.
+A fixed left sidebar (262px drawer on small screens, collapsible to an icon rail) beside a scrolling content column on the Morning Desk. Screens open with a page header (icon tile, title, one-line subtitle, actions on the right), an optional stat strip, then cards. Contact profiles and records use a main column of cards with a narrower side column for tracking cards. Work surfaces built around one collection (mailboxes, the lead board) are the exception: they fit the screen and scroll inside, as below.
 
 Spacing is tight inside a card and generous between cards: cards pad 18px horizontally with 14–15px vertical rhythm, sibling controls sit 8–12px apart, and cards and header blocks are separated by 12–18px. The layout steps down at 1200px, 900px (sidebar becomes a drawer, four-up strips become two-up) and 640px.
+
+### Viewport work surfaces
+
+Where a screen's job is working through one collection (Inbox and Sent, the Lead Lifecycle board, the dashboard's work card, the Clients directory and its Group Accounts view, the record lists built on `ListScreen` (Applications, Policies, Renewals, Claims, Travel Insurance, Payments, Commissions), and future queues, boards and split list/detail views), the page itself does not scroll. It fills exactly the space under the topbar, and the collection fills the rest of that space and scrolls inside itself, so the controls, counts and context around it never scroll out of view. A collection that shares the screen with fixed summary cards (the dashboard) or a figures band (Clients and the record lists) keeps a minimum height (320px on the dashboard, 280px on the lists); on a window too short for it, the page region scrolls rather than squeezing the list. Record lists show their counts as a `GlanceBand`, the dashboard's glance figures as the top band of the list card, instead of a row of separate stat tiles.
+
+- **Opt in at the page root.** Give the route's root element `viewport-page` (with `flex h-full min-h-0 flex-col gap-3`). The app shell then stops the main column scrolling and drops the 1480px max width and the large bottom padding. Pages without the marker keep normal scrolling.
+- **Order of the stack:** a one-line header (title plus actions such as Recent activity, filters and the primary button; no description paragraph), an optional compact KPI ribbon (one card divided into cells, not a row of tiles), then the primary surface (`flex-1 min-h-0`). Everything except the primary surface is `shrink-0`.
+- **Scroll inside, not around.** Every list, board column and reading pane is `min-h-0 overflow-y-auto overscroll-contain`. Toolbars, column headers, search and pagination sit outside that scroller so they stay put. Kanban columns each scroll on their own; a board wider than the card scrolls sideways inside the card.
+- **One view at a time, chosen from a tab rail.** When a surface has several views and supporting panels (the lead board, its List and Forecast, proposal tracking, follow-ups, product mix), they are peers in one vertical tab rail beside the content, grouped under small uppercase headings (Leads, Follow-through) and styled like sidebar rows with counts; the selected tab fills the rest of the screen. Supporting panels are never stacked under the primary surface. The rail is a real tablist (arrow keys, Home/End) and becomes a scrolling row on small screens.
+- **Detail and activity stay out of the way.** A detail pane beside a list is a show/hide reading pane, with the choice kept in the URL (`pane=show|hide`). Activity feeds open in the shared right-side activity drawer from a **Recent activity** header button with a count (`components/hub/activity-drawer.tsx`), the same one the dashboard uses.
+- **Long views** (List, Forecast, a panel with many rows) scroll in their own region inside the tab content; the page still doesn't.
+- **Small screens** keep the bounded structure: side-by-side tracks stack, each keeps a minimum height (about 140px for a list), and header controls wrap or collapse to icons with accessible labels.
+- **Panels scroll, pages don't.** Tasks, Documents, Reports and Settings follow the same rule: headers, filters, section rails and summary columns stay put, and only the panel holding the content scrolls (Settings scrolls its section panel; Reports scrolls its summary column and the detail table separately). Only record profiles and the step-by-step wizard keep normal page scrolling.
+
+**The Board Fills the Room Rule.** On a collection work surface, the collection is the page: it takes all remaining height, scrolls inside itself, and everything around it is compact, fixed, or moved to a sibling tab or drawer. If the main board or list starts below the fold, the page is built wrong.
 
 ## Elevation & Depth
 
@@ -265,7 +280,7 @@ Tactile and confident: a clear fill, a clear hover, and a disabled state that ca
 - **Hover:** hover surface with ink text. Counts sit in small pills on the right; on the collapsed rail they shrink to a dot.
 
 ### Page header
-An icon tile (34px, 9px corners, Policy Green Wash with a deep-green icon) beside the 23px headline and a one-line muted subtitle, with actions aligned to the right.
+An icon tile (34px, 9px corners, Policy Green Wash with a deep-green icon) beside the 23px headline and a one-line muted subtitle, with actions aligned to the right. Viewport work surfaces use a compact single-row header instead: a 21px title with an optional context chip and the actions on the same line, no subtitle.
 
 ## Do's and Don'ts
 
@@ -275,6 +290,7 @@ An icon tile (34px, 9px corners, Policy Green Wash with a deep-green icon) besid
 - **Do** keep every text grey at 4.5:1 or better on cards and the desk, in both themes.
 - **Do** use tabular figures and the mono face for amounts, counts and reference numbers in lists.
 - **Do** give every control visible hover, keyboard focus and disabled states.
+- **Do** fit collection work surfaces (mailboxes, boards, queues) to one screen with `viewport-page`, and scroll the collection inside itself.
 
 ### Don't:
 - **Don't** make it look like a generic CRM: no grid of identical icon-plus-number tiles as a page structure, no decorative charts standing in for real status.
@@ -282,3 +298,4 @@ An icon tile (34px, 9px corners, Policy Green Wash with a deep-green icon) besid
 - **Don't** dim a blocked primary action; remove its fill.
 - **Don't** put the deep overlay shadow on in-page cards, or stack a wide shadow under a bordered card.
 - **Don't** use one-sided coloured bars on cards or rows; use a full border, a tint or a status pill.
+- **Don't** let a board, mailbox or queue page scroll as a whole, or push its main collection below descriptions, tile rows and secondary cards; move those into sibling tabs or a drawer instead.

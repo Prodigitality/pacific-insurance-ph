@@ -42,25 +42,23 @@ export function PaymentsLive({
   const [tab, setTab] = useState<"collections" | "commissions">("collections");
   const [verify, setVerify] = useState<Payment | null>(null);
 
-  const tabControl = (
-    <div className="flex items-center rounded-md border border-border bg-surface-3 p-0.5">
-      {(
-        [
-          ["collections", "Collections"],
-          ["commissions", "Commissions"],
-        ] as const
-      ).map(([id, label]) => (
-        <button
-          key={id}
-          onClick={() => setTab(id)}
-          className={cn(
-            "rounded-[7px] px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors",
-            tab === id ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {label}
-        </button>
-      ))}
+  // Collections / Commissions sit in the header beside Export, with record counts; the divider
+  // separates navigation from the page actions.
+  const views = [
+    { id: "collections" as const, label: "Collections", n: payments.length },
+    { id: "commissions" as const, label: "Commissions", n: commissions.length },
+  ];
+  const viewSwitch = (
+    <div className="flex items-center gap-2.5">
+      <div role="group" aria-label="Payments view" className="flex h-9 items-center rounded-md border border-border bg-surface-3 p-0.5">
+        {views.map((v) => (
+          <button key={v.id} type="button" aria-pressed={tab === v.id} onClick={() => setTab(v.id)} className={cn("inline-flex h-full items-center gap-1.5 rounded-[5px] px-3 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25", tab === v.id ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground")}>
+            {v.label}
+            <span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", tab === v.id ? "bg-brand-soft text-brand-hover" : "bg-surface-2 text-subtle")}>{v.n}</span>
+          </button>
+        ))}
+      </div>
+      <span className="h-6 w-px bg-border max-[900px]:hidden" aria-hidden="true" />
     </div>
   );
 
@@ -78,7 +76,16 @@ export function PaymentsLive({
   const collections = (
     <ListScreen
       title="Payments"
-      sub="Premium collection across Applications, Renewals & Travel · verify payments and capture the OR number"
+      viewSwitch={viewSwitch}
+      sub={travelFilter ? (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>
+            Showing collections for Travel request{" "}
+            <span className="font-semibold text-foreground">{travelFilter.referenceNo ?? travelFilter.id.slice(0, 8)}</span>
+          </span>
+          <Link href="/payments" className="font-semibold text-brand-hover hover:underline">All payments</Link>
+        </span>
+      ) : "Premium collection across Applications, Renewals & Travel · verify payments and capture the OR number"}
       icon={I.peso}
       stats={[
         { val: totals("Awaiting"), label: `Awaiting payment · ${cnt("Awaiting")}`, color: "var(--amber)" },
@@ -134,22 +141,10 @@ export function PaymentsLive({
   );
 
   return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        {travelFilter && tab === "collections" ? (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border-soft bg-surface-2 px-3 py-1.5 text-[12.5px]">
-            <span>
-              Showing collections for Travel request{" "}
-              <span className="font-semibold">{travelFilter.referenceNo ?? travelFilter.id.slice(0, 8)}</span>
-            </span>
-            <Link href="/payments" className="font-semibold text-brand-hover hover:underline">All payments</Link>
-          </p>
-        ) : <span />}
-        {tabControl}
-      </div>
-      {tab === "collections" ? collections : <CommissionsLive commissions={commissions} commissionContacts={commissionContacts} />}
-      {verify && <VerifyPaymentDrawer payment={verify} onClose={() => setVerify(null)} />}
-    </div>
+    <>
+    {tab === "collections" ? collections : <CommissionsLive commissions={commissions} commissionContacts={commissionContacts} viewSwitch={viewSwitch} />}
+    {verify && <VerifyPaymentDrawer payment={verify} onClose={() => setVerify(null)} />}
+    </>
   );
 }
 

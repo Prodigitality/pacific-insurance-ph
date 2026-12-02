@@ -32,25 +32,27 @@ import type { GmailConnectionStatus } from "@/lib/gmail/types";
 import type { RenewalEmailRule } from "@/lib/repositories/renewal-automation/renewal-automation.entity";
 import type { EmailTemplate } from "@/lib/repositories/templates";
 import { cn } from "@/lib/utils";
-import { I } from "../icons";
+import { I, type IconName } from "../icons";
 import { Modal } from "../overlays/modal";
 import { useOverlays } from "../overlays/overlay-provider";
 import { usePersona } from "../persona";
-import { Avatar, Card, DraftBadge, INPUT as INPUT_BASE, PageHead, Pill } from "../primitives";
+import { Avatar, Btn, DraftBadge, INPUT as INPUT_BASE, PageHead, Pill } from "../primitives";
 
 /** Settings — role-scoped workspace configuration. */
 
-const TABS = [
-  { id: "General", adminOnly: false },
-  { id: "Team", adminOnly: true },
-  { id: "Notifications", adminOnly: false },
-  { id: "Payment Channels", adminOnly: false },
-  { id: "Pacific Cross Contacts", adminOnly: false },
-  { id: "Commission Rates", adminOnly: false },
-  { id: "Carrier Library", adminOnly: true },
-  { id: "Billing", adminOnly: true },
-  { id: "Integrations", adminOnly: false },
-] as const;
+/** Rail order, with the one-line description shown under each section name. */
+const TABS: readonly { id: string; adminOnly: boolean; icon: IconName; desc: string }[] = [
+  { id: "General", adminOnly: false, icon: "settings", desc: "Agency profile and timezone" },
+  { id: "Team", adminOnly: true, icon: "users", desc: "Staff accounts and invites" },
+  { id: "Billing", adminOnly: true, icon: "wallet", desc: "The CRM's own subscription" },
+  { id: "Notifications", adminOnly: false, icon: "bell", desc: "Renewal email rules" },
+  { id: "Integrations", adminOnly: false, icon: "send", desc: "Gmail and Pacific Cross portals" },
+  { id: "Payment Channels", adminOnly: false, icon: "coins", desc: "Where clients pay premiums" },
+  { id: "Commission Rates", adminOnly: false, icon: "peso", desc: "Rates behind commission estimates" },
+  { id: "Pacific Cross Contacts", adminOnly: false, icon: "building", desc: "Carrier contacts for requests" },
+  { id: "Carrier Library", adminOnly: true, icon: "folder", desc: "Forms and brochures for clients" },
+];
+const tabId = (id: string) => `settings-tab-${id.replace(/\s+/g, "-").toLowerCase()}`;
 
 export function SettingsLive({
   users,
@@ -98,55 +100,66 @@ export function SettingsLive({
   const [tab, setTab] = useState<string>(TABS.some((item) => item.id === initialTab) ? initialTab! : tabs[0].id);
   const active = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
 
+  // Vertical tablist: Arrow Up/Down, Home and End move and select, as in the lead page's rail.
+  const onRailKey = (event: React.KeyboardEvent<HTMLElement>) => {
+    const i = tabs.findIndex((t) => t.id === active);
+    const n = tabs.length;
+    const next = event.key === "ArrowDown" ? (i + 1) % n : event.key === "ArrowUp" ? (i - 1 + n) % n : event.key === "Home" ? 0 : event.key === "End" ? n - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    setTab(tabs[next].id);
+    document.getElementById(tabId(tabs[next].id))?.focus();
+  };
+  const roleNotice = !isAdmin && (
+    <div className="mb-4 flex items-start gap-2.5 rounded-md border border-amber-border bg-amber-soft px-4 py-3 text-[12.5px] text-amber">
+      <I.shield size={16} className="mt-px shrink-0" />
+      <span>
+        Viewing as <b>{persona.userName} · {persona.roleLabel}</b>. Most settings are view-only
+        for your role; Staff can maintain Pacific Cross contacts, while Team and Billing remain Admin-managed.
+      </span>
+    </div>
+  );
+  const panel = (
+    <>
+      {active === "General" && <GeneralTab canEdit={isAdmin} />}
+      {active === "Team" && <TeamTab users={users} canInvite={canInvite} />}
+      {active === "Notifications" && canViewRenewalRules && persona.role !== "agent" && <RenewalEmailRulesTab rules={renewalRules} templates={renewalTemplates} contacts={contacts} canEdit={isAdmin} />}
+      {active === "Payment Channels" && <PaymentChannelsTab channels={channels} canEdit={isAdmin} />}
+      {active === "Pacific Cross Contacts" && <PacificCrossContactsTab contacts={contacts} canEdit={persona.role !== "agent"} />}
+      {active === "Commission Rates" && <CommissionRatesTab rates={commissionRates} canEdit={isAdmin} />}
+      {active === "Carrier Library" && <CarrierLibraryTab documents={libraryDocuments} productVersions={productVersions} />}
+      {active === "Billing" && <StaticTab title="Billing" body="The CRM's own subscription (distinct from client premium collection). Post-MVP." />}
+      {active === "Integrations" && <>
+        {gmailConnection && persona.role !== "agent" && <GmailConnectionCard connection={gmailConnection} canManage={canManageGmail && persona.role === "admin"} callbackResult={gmailResult} />}
+        <IntegrationsTab proposalPortal={proposalPortal} travelPortal={travelPortal} canEdit={isAdmin} />
+      </>}
+    </>
+  );
+
   return (
-    <div>
-      <PageHead
-        iconName="settings"
-        title="Settings"
-        sub="Manage your agency workspace and preferences"
-      />
-
-      {!isAdmin && (
-        <div className="mb-4 flex items-start gap-2.5 rounded-md border border-amber-border bg-amber-soft px-4 py-3 text-[12.5px] text-amber">
-          <I.shield size={16} className="mt-px shrink-0" />
-          <span>
-            Viewing as <b>{persona.userName} · {persona.roleLabel}</b>. Most settings are view-only
-            for your role; Staff can maintain Pacific Cross contacts, while Team and Billing remain Admin-managed.
-          </span>
+    // Viewport work surface (DESIGN.md): the page never scrolls; the rail and the panel scroll on their own.
+    <div className="viewport-page flex h-full min-h-0 flex-col">
+      <PageHead iconName="settings" title="Settings" sub="Manage your agency workspace and preferences" />
+      {roleNotice}
+      <div className="flex min-h-0 flex-1 gap-5 max-[900px]:flex-col max-[900px]:gap-3">
+        {/* Described rail; a sideways row on small screens. */}
+        <div role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onRailKey} className="flex w-[264px] shrink-0 flex-col gap-1 overflow-y-auto overscroll-contain max-[900px]:w-full max-[900px]:flex-row max-[900px]:overflow-x-auto max-[900px]:overflow-y-hidden">
+          {tabs.map((t) => {
+            const Ico = I[t.icon];
+            const on = active === t.id;
+            return (
+              <button key={t.id} type="button" id={tabId(t.id)} role="tab" aria-selected={on} aria-controls="settings-panel" tabIndex={on ? 0 : -1} onClick={() => setTab(t.id)} className={cn("flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25 max-[900px]:w-auto max-[900px]:shrink-0", on ? "border-brand/40 bg-brand-soft" : "border-transparent hover:bg-hover")}>
+                <span className={cn("mt-px grid size-7 shrink-0 place-items-center rounded-md", on ? "bg-card text-brand-hover" : "bg-surface-3 text-muted-foreground")}><Ico size={15} /></span>
+                <span className="min-w-0">
+                  <span className={cn("block whitespace-nowrap text-[13px] font-semibold", on ? "text-brand-hover" : "text-foreground")}>{t.id}</span>
+                  <span className="block text-[11.5px] leading-snug text-muted-foreground max-[900px]:hidden">{t.desc}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
-      )}
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              "rounded-md border px-3.5 py-2 text-[13px] font-semibold transition-colors",
-              active === t.id
-                ? "border-transparent bg-brand-soft text-brand-hover"
-                : "border-border-strong bg-card text-muted-foreground hover:bg-hover",
-            )}
-          >
-            {t.id}
-          </button>
-        ))}
+        <div id="settings-panel" role="tabpanel" aria-labelledby={tabId(active)} tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card p-6 shadow-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">{panel}</div>
       </div>
-
-      <Card className="p-6">
-        {active === "General" && <GeneralTab canEdit={isAdmin} />}
-        {active === "Team" && <TeamTab users={users} canInvite={canInvite} />}
-        {active === "Notifications" && canViewRenewalRules && persona.role !== "agent" && <RenewalEmailRulesTab rules={renewalRules} templates={renewalTemplates} contacts={contacts} canEdit={isAdmin} />}
-        {active === "Payment Channels" && <PaymentChannelsTab channels={channels} canEdit={isAdmin} />}
-        {active === "Pacific Cross Contacts" && <PacificCrossContactsTab contacts={contacts} canEdit={persona.role !== "agent"} />}
-        {active === "Commission Rates" && <CommissionRatesTab rates={commissionRates} canEdit={isAdmin} />}
-        {active === "Carrier Library" && <CarrierLibraryTab documents={libraryDocuments} productVersions={productVersions} />}
-        {active === "Billing" && <StaticTab title="Billing" body="The CRM's own subscription (distinct from client premium collection). Post-MVP." />}
-        {active === "Integrations" && <>
-          {gmailConnection && persona.role !== "agent" && <div className="mb-6 max-w-[640px]"><GmailConnectionCard connection={gmailConnection} canManage={canManageGmail && persona.role === "admin"} callbackResult={gmailResult} /></div>}
-          <IntegrationsTab proposalPortal={proposalPortal} travelPortal={travelPortal} canEdit={isAdmin} />
-        </>}
-      </Card>
     </div>
   );
 }
@@ -476,31 +489,24 @@ function IntegrationsTab({
   travelPortal: PacificCrossIntegrationSettings | null;
   canEdit: boolean;
 }) {
+  // Follows the Gmail card in the same panel; the divider only shows when something sits above it.
   return (
-    <div className="max-w-[640px] space-y-6">
-      <PortalSetting
-        provider="pacific_cross_proposal"
-        title="Pacific Cross proposal portal"
-        description="Open the carrier calculator and proposal generator in a separate tab. Opening it does not claim that a proposal was received."
-        settings={proposalPortal}
-        canEdit={canEdit}
-      />
-      <PortalSetting
-        provider="pacific_cross_travel"
-        title="Pacific Cross Travel portal"
-        description="Open the carrier Travel portal for manual policy purchase and issuance tracking."
-        settings={travelPortal}
-        canEdit={canEdit}
-      />
-      <p className="text-[12px] text-faint">Portal credentials are kept in the agency password manager and are never stored in this app.</p>
-    </div>
+    <section aria-labelledby="carrier-portals-title" className="mt-6 border-t border-border-soft pt-6 first:mt-0 first:border-0 first:pt-0">
+      <h3 id="carrier-portals-title" className="flex items-center gap-2 text-[15px] font-bold"><I.building size={16} className="text-brand-hover" />Pacific Cross portals</h3>
+      <div className="mt-1 divide-y divide-border-soft">
+        <PortalSetting provider="pacific_cross_proposal" title="Proposal portal" summary="Carrier calculator and proposal generator" settings={proposalPortal} canEdit={canEdit} />
+        <PortalSetting provider="pacific_cross_travel" title="Travel portal" summary="Manual travel policy purchase" settings={travelPortal} canEdit={canEdit} />
+      </div>
+      <p className="mt-2 text-[12px] text-muted-foreground">Portal passwords stay in the agency password manager; this app never stores them.</p>
+    </section>
   );
 }
 
-function PortalSetting({ provider, title, description, settings, canEdit }: {
+/** One portal row: status, URL, and Open / Edit (inline) / Remove. */
+function PortalSetting({ provider, title, summary, settings, canEdit }: {
   provider: IntegrationProvider;
   title: string;
-  description: string;
+  summary: string;
   settings: PacificCrossIntegrationSettings | null;
   canEdit: boolean;
 }) {
@@ -509,6 +515,7 @@ function PortalSetting({ provider, title, description, settings, canEdit }: {
   const [portalUrl, setPortalUrl] = useState(settings?.portalUrl ?? "");
   const [configuredUrl, setConfiguredUrl] = useState(settings?.portalUrl ?? null);
   const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState(false);
 
   const save = () =>
     startTransition(async () => {
@@ -516,6 +523,7 @@ function PortalSetting({ provider, title, description, settings, canEdit }: {
       if (res.ok) {
         setPortalUrl(res.data.portalUrl ?? "");
         setConfiguredUrl(res.data.portalUrl);
+        setEditing(false);
         overlays.toast("Pacific Cross portal saved", "Staff can now open the configured portal from its workflow.");
         router.refresh();
       } else {
@@ -569,70 +577,35 @@ function PortalSetting({ provider, title, description, settings, canEdit }: {
   };
 
   return (
-    <div className="max-w-[640px]">
-      <div className="mb-4 flex items-start gap-3.5 rounded-md border border-border-soft bg-surface-2 p-4">
-        <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand-hover">
-          <I.building size={17} />
-        </span>
+    <div className="py-3">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-bold">{title}</h3>
-          <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-            {description}
-          </p>
-          {configuredUrl ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <a
-                href={configuredUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-card px-3 text-[12.5px] font-semibold text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
-              >
-                <I.arrowUpRight size={14} /> Open portal
-              </a>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={remove}
-                  disabled={pending}
-                  className="inline-flex h-8 items-center rounded-md px-3 text-[12.5px] font-semibold text-red transition-colors hover:bg-red-soft disabled:opacity-50"
-                >
-                  Remove URL
-                </button>
-              )}
-            </div>
-          ) : (
-            <p className="mt-3 text-[12px] text-subtle">
-              {canEdit
-                ? "Add the official portal URL below to make it available to staff."
-                : "Your admin has not configured the portal link yet."}
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-[13.5px] font-semibold text-foreground">{title}</h4>
+            {configuredUrl ? <Pill tone="green" size="sm" dot>Set</Pill> : <Pill tone="slate" size="sm">Not set</Pill>}
+          </div>
+          <p className="text-[12.5px] text-foreground">{summary}</p>
+          {configuredUrl
+            ? <p className="mt-0.5 truncate font-mono text-[12px] text-muted-foreground" title={configuredUrl}>{configuredUrl}</p>
+            : !canEdit && <p className="mt-0.5 text-[12.5px] text-amber">Your admin hasn’t added this link yet.</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {configuredUrl && (
+            <a href={configuredUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-card px-3 text-[12.5px] font-semibold text-foreground transition-colors hover:bg-hover">
+              <I.arrowUpRight size={14} /> Open
+            </a>
+          )}
+          {canEdit && !editing && <Btn size="sm" onClick={() => setEditing(true)}>{configuredUrl ? "Edit" : "Add URL"}</Btn>}
+          {canEdit && configuredUrl && !editing && (
+            <button type="button" onClick={remove} disabled={pending} className="inline-flex h-8 items-center rounded-md px-2.5 text-[12.5px] font-semibold text-red transition-colors hover:bg-red-soft disabled:opacity-50">Remove</button>
           )}
         </div>
       </div>
-
-      {canEdit && (
-        <div>
-          <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-subtle">
-            Portal URL
-          </label>
-          <div className="flex gap-2.5">
-            <input
-              className={INPUT}
-              type="url"
-              inputMode="url"
-              value={portalUrl}
-              onChange={(e) => setPortalUrl(e.target.value)}
-              placeholder="https://…"
-            />
-            <button
-              onClick={save}
-              disabled={pending || !portalUrl.trim()}
-              className="inline-flex h-9 shrink-0 items-center rounded-md border border-transparent bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-brand-hover disabled:opacity-50"
-            >
-              {pending ? "Saving…" : "Save URL"}
-            </button>
-          </div>
-          <p className="mt-2 text-[12px] text-faint">Only admins can change this shared integration setting.</p>
+      {canEdit && editing && (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <input aria-label={`${title} URL`} className={cn(INPUT, "min-w-[240px] flex-1")} type="url" inputMode="url" value={portalUrl} onChange={(e) => setPortalUrl(e.target.value)} placeholder="https://…" autoFocus />
+          <Btn variant="primary" disabled={pending || !portalUrl.trim()} onClick={save}>{pending ? "Saving…" : "Save"}</Btn>
+          <Btn onClick={() => { setEditing(false); setPortalUrl(configuredUrl ?? ""); }}>Cancel</Btn>
         </div>
       )}
     </div>

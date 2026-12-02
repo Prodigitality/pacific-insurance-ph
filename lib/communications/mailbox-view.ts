@@ -8,14 +8,14 @@ const PANE_PARAM = "pane";
 const LOCAL_ORIGIN = "http://mailbox.local";
 
 /**
- * Explicit `show`/`hide` wins. Absent, repeated or unrecognized values fall back to the
- * selection: ordinary entry is list-only, while selected-message deep links open the reader.
+ * Explicit `show`/`hide` wins. Absent, repeated or unrecognized values use the mailbox's
+ * default: Inbox opens the reader; Sent opens it only for a selected-message deep link.
  */
-export function mailboxPaneVisible(value: string | string[] | null | undefined, selectedId: string | null): boolean {
+export function mailboxPaneVisible(value: string | string[] | null | undefined, defaultVisible: boolean): boolean {
   const single = Array.isArray(value) ? (value.length === 1 ? value[0] : undefined) : value;
   if (single === "show") return true;
   if (single === "hide") return false;
-  return !!selectedId;
+  return defaultVisible;
 }
 
 /** Sets exactly one pane parameter on an application-relative URL, keeping path, query and fragment. */

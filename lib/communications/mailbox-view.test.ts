@@ -5,26 +5,23 @@ import { mailboxHref, mailboxPaneVisible, withMailboxPane } from "./mailbox-view
 const ID = "11111111-2222-4333-8444-555555555555";
 
 describe("mailboxPaneVisible", () => {
-  it("shows only the list on ordinary entry without a selection", () => {
-    expect(mailboxPaneVisible(undefined, null)).toBe(false);
+  it("uses the mailbox default when no mode is given", () => {
+    expect(mailboxPaneVisible(undefined, true)).toBe(true);
+    expect(mailboxPaneVisible(undefined, false)).toBe(false);
   });
 
-  it("opens the reader for selected-message deep links", () => {
-    expect(mailboxPaneVisible(undefined, ID)).toBe(true);
-  });
-
-  it("lets an explicit value win over the selection", () => {
-    expect(mailboxPaneVisible("hide", ID)).toBe(false);
-    expect(mailboxPaneVisible("show", null)).toBe(true);
+  it("lets an explicit value win over the default", () => {
+    expect(mailboxPaneVisible("hide", true)).toBe(false);
+    expect(mailboxPaneVisible("show", false)).toBe(true);
   });
 
   it("treats invalid or repeated values as absent", () => {
-    expect(mailboxPaneVisible("SHOW", null)).toBe(false);
-    expect(mailboxPaneVisible("", ID)).toBe(true);
-    expect(mailboxPaneVisible(["hide", "show"], ID)).toBe(true);
-    expect(mailboxPaneVisible(["show", "show"], null)).toBe(false);
-    expect(mailboxPaneVisible([], ID)).toBe(true);
-    expect(mailboxPaneVisible(["hide"], ID)).toBe(false);
+    expect(mailboxPaneVisible("SHOW", false)).toBe(false);
+    expect(mailboxPaneVisible("", true)).toBe(true);
+    expect(mailboxPaneVisible(["hide", "show"], true)).toBe(true);
+    expect(mailboxPaneVisible(["show", "show"], false)).toBe(false);
+    expect(mailboxPaneVisible([], true)).toBe(true);
+    expect(mailboxPaneVisible(["hide"], true)).toBe(false);
   });
 });
 
@@ -34,7 +31,7 @@ describe("withMailboxPane", () => {
     const url = new URL(href, "http://x.test");
     expect(url.searchParams.getAll("pane")).toEqual(["show"]);
     expect(url.searchParams.get("message")).toBe(ID);
-    expect(mailboxPaneVisible(url.searchParams.getAll("pane"), url.searchParams.get("message"))).toBe(true);
+    expect(mailboxPaneVisible(url.searchParams.getAll("pane"), false)).toBe(true);
   });
 
   it("keeps path, filters, page, selection and fragment while setting exactly one pane value", () => {

@@ -22,8 +22,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     if (error instanceof InboxReviewError && error.status === 404) notFound();
     throw error;
   });
-  const showPane = mailboxPaneVisible(query.pane, data.selected?.id ?? null);
-  return <div className="mailbox-page flex h-full min-h-0 flex-col gap-3 max-[800px]:gap-2">
+  // Inbox opens with the reading pane; an explicit pane=hide keeps it closed.
+  const showPane = mailboxPaneVisible(query.pane, true);
+  return <div className="viewport-page flex h-full min-h-0 flex-col gap-3 max-[800px]:gap-2">
     <div className="flex min-w-0 shrink-0 items-center justify-between gap-3 max-[800px]:gap-2 [&>button]:ml-auto [&>nav]:mb-0 [&>nav]:min-w-0 [&>nav]:flex-1 max-[800px]:[&>nav>a]:px-2 max-[800px]:[&>nav>a]:text-xs">
       <MailboxTabs current="inbox" canViewSent={isEmailSender(actor)} />
       <MailboxPaneToggle visible={showPane} href={withMailboxPane(mailboxHref("/inbox", query), !showPane)} controlsId="inbox-reading-pane" />

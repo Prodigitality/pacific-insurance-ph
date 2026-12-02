@@ -77,6 +77,8 @@ const TL_META: Record<TimelineKind, { icon: IconName; tone: Tone }> = {
     doc: { icon: "folder", tone: "amber" },
   };
 
+const DAY_LABEL = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" });
+
 /** The centre-column activity timeline with kind filters. */
 export function ContactTimeline({ timeline }: { timeline: TimelineEntry[] }) {
   const [timelineFilter, setTimelineFilter] = useState("All");
@@ -84,6 +86,15 @@ export function ContactTimeline({ timeline }: { timeline: TimelineEntry[] }) {
   const visibleTimeline = activeFilter.kinds
     ? timeline.filter((e) => activeFilter.kinds!.includes(e.kind))
     : timeline;
+
+  // Entries arrive newest first; consecutive entries on the same Manila day share a sticky heading.
+  const days = visibleTimeline.reduce<{ day: string; entries: TimelineEntry[] }[]>((groups, e) => {
+    const day = DAY_LABEL.format(new Date(e.at));
+    const last = groups.at(-1);
+    if (last?.day === day) last.entries.push(e);
+    else groups.push({ day, entries: [e] });
+    return groups;
+  }, []);
 
   return (
     <Card>
@@ -110,52 +121,43 @@ export function ContactTimeline({ timeline }: { timeline: TimelineEntry[] }) {
           </button>
         ))}
       </div>
-            <div className="py-1.5">
-              {visibleTimeline.length === 0 && (
-                <p className="px-[18px] py-4 text-[13px] text-muted-foreground">
-                  {timeline.length === 0 ? "No calls logged yet — log the first touch." : "Nothing here yet."}
-                </p>
-              )}
-              {visibleTimeline.map((e, idx) => {
-                const meta = TL_META[e.kind];
-                const Ico = I[meta.icon];
-                return (
-                  <div key={e.id} className="relative flex gap-3 px-[18px] py-2.5">
-                    <div className="relative flex shrink-0 flex-col items-center">
-                      <div className={cn("z-10 grid size-[28px] place-items-center rounded-lg", TONE_SOFT[meta.tone])}>
-                        <Ico size={14} />
-                      </div>
-                      {idx < visibleTimeline.length - 1 && (
-                        <div className="absolute -bottom-[18px] left-1/2 top-[28px] w-0.5 -translate-x-1/2 bg-border" />
-                      )}
+      {/* Fixed height: the header and filters stay put while entries scroll beneath their day heading. */}
+      <div role="region" aria-label="Timeline entries" tabIndex={0} className={cn("relative overflow-y-auto overscroll-contain pb-1.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", visibleTimeline.length > 0 && "h-[460px]")}>
+        {visibleTimeline.length === 0 && (
+          <p className="px-[18px] py-4 text-[13px] text-muted-foreground">
+            {timeline.length === 0 ? "No calls logged yet — log the first touch." : "Nothing here yet."}
+          </p>
+        )}
+        {days.map((group) => (
+          <section key={group.day} aria-label={group.day}>
+            <h4 className="sticky top-0 z-20 border-b border-border-soft bg-surface-2 px-[18px] py-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-subtle">{group.day}</h4>
+            {group.entries.map((e, idx) => {
+              const meta = TL_META[e.kind];
+              const Ico = I[meta.icon];
+              return (
+                <div key={e.id} className="relative flex gap-3 px-[18px] py-2.5">
+                  <div className="relative flex shrink-0 flex-col items-center">
+                    <div className={cn("z-10 grid size-[28px] place-items-center rounded-lg", TONE_SOFT[meta.tone])}>
+                      <Ico size={14} />
                     </div>
-                    <div className="min-w-0 flex-1 pb-1">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-[600] leading-snug">
-                        {e.title}
-                        {e.status && (
-                          <span
-                            className={cn(
-                              "rounded-[5px] px-1.5 py-px text-[11px] font-bold uppercase tracking-[0.04em]",
-                              STATUS_META[e.status].className,
-                            )}
-                          >
-                            {STATUS_META[e.status].label}
-                          </span>
-                        )}
-                      </div>
-                      {e.body && (
-                        <div className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-[12.5px] text-muted-foreground">{e.body}</div>
-                      )}
-                      <div className="mt-0.5 text-[11.5px] text-subtle">
-                        {[e.actorName, e.atLabel].filter(Boolean).join(" · ")}
-                      </div>
-                      {e.inboxHref && <Link href={e.inboxHref} className="mt-1 inline-block text-[12px] font-semibold text-primary underline underline-offset-2">View received email</Link>}
-                      {e.outboundId && <OutboundControls entry={e} />}
-                    </div>
+                    {idx < group.entries.length - 1 && <div className="absolute -bottom-[18px] left-1/2 top-[28px] w-0.5 -translate-x-1/2 bg-border" />}
                   </div>
-                );
-              })}
-            </div>
+                  <div className="min-w-0 flex-1 pb-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-[600] leading-snug">
+                      {e.title}
+                      {e.status && <span className={cn("rounded-[5px] px-1.5 py-px text-[11px] font-bold uppercase tracking-[0.04em]", STATUS_META[e.status].className)}>{STATUS_META[e.status].label}</span>}
+                    </div>
+                    {e.body && <div className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-[12.5px] text-muted-foreground">{e.body}</div>}
+                    <div className="mt-0.5 text-[11.5px] text-subtle">{[e.actorName, e.atLabel].filter(Boolean).join(" · ")}</div>
+                    {e.inboxHref && <Link href={e.inboxHref} className="mt-1 inline-block text-[12px] font-semibold text-primary underline underline-offset-2">View received email</Link>}
+                    {e.outboundId && <OutboundControls entry={e} />}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        ))}
+      </div>
     </Card>
   );
 }

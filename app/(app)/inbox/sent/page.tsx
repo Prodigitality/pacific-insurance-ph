@@ -43,9 +43,9 @@ export default async function SentEmailPage({ searchParams }: { searchParams: Pr
       : null,
     filterError ? null : sentEmailService.page(filters),
   ]);
-  const showPane = mailboxPaneVisible(params.pane, selected);
+  const showPane = mailboxPaneVisible(params.pane, selected !== null);
 
-  return <div className="mailbox-page flex h-full min-h-0 flex-col gap-3 max-[800px]:gap-2">
+  return <div className="viewport-page flex h-full min-h-0 flex-col gap-3 max-[800px]:gap-2">
     <div className="flex min-w-0 shrink-0 items-center justify-between gap-3 max-[800px]:gap-2 [&>button]:ml-auto [&>nav]:mb-0 [&>nav]:min-w-0 [&>nav]:flex-1 max-[800px]:[&>nav>a]:px-2 max-[800px]:[&>nav>a]:text-xs">
       <MailboxTabs current="sent" canViewSent />
       <MailboxPaneToggle visible={showPane} href={withMailboxPane(mailboxHref(SENT_EMAIL_PATH, params), !showPane)} controlsId="sent-reading-pane" />

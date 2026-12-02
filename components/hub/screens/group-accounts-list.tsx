@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 
 import type { GroupAccount } from "@/lib/repositories/groups/group.entity";
 import { cn } from "@/lib/utils";
 import { peso, pesoShort } from "@/lib/format";
 import type { Tone } from "../tone";
 import { I } from "../icons";
-import { Card, PageHead, Pill, StatStrip } from "../primitives";
+import { Card, GlanceBand, Pill } from "../primitives";
 
 /** Clients → Group Accounts segment: company-level Group HMO records. */
 
@@ -23,9 +24,9 @@ const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "—";
 
 /** Segmented Individuals / Group Accounts control shared by the two views. */
-export function ClientsViewToggle({ view }: { view: "individuals" | "groups" }) {
+function ClientsViewToggle({ view }: { view: "individuals" | "groups" }) {
   return (
-    <div className="mb-4 flex items-center rounded-md border border-border bg-surface-3 p-0.5 self-start w-fit">
+    <div className="flex w-fit items-center rounded-md border border-border bg-surface-3 p-0.5">
       <Link
         href="/clients"
         className={cn(
@@ -48,38 +49,56 @@ export function ClientsViewToggle({ view }: { view: "individuals" | "groups" }) 
   );
 }
 
+/**
+ * Shared header for both directory views: title left; the Individuals / Group Accounts switch sits
+ * beside the page action on the right. The switch is navigation, so it stays visible on narrow
+ * screens; the action follows PageHead and hides below 900px.
+ */
+export function ClientsHeader({ view, sub, action }: { view: "individuals" | "groups"; sub: string; action?: ReactNode }) {
+  return (
+    <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-3">
+      <div>
+        <h1 className="flex flex-wrap items-center gap-x-[11px] gap-y-2 text-[23px] font-bold tracking-[-0.025em]">
+          <span className="grid size-[34px] place-items-center rounded-[9px] bg-brand-soft text-brand-hover">
+            <I.users size={19} />
+          </span>
+          Clients
+        </h1>
+        <p className="mt-[3px] text-[13.5px] text-muted-foreground">{sub}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2.5">
+        <ClientsViewToggle view={view} />
+        {action && <span className="max-[900px]:hidden">{action}</span>}
+      </div>
+    </div>
+  );
+}
+
 export function GroupAccountsList({ groups }: { groups: GroupAccount[] }) {
   const router = useRouter();
   const totalMembers = groups.reduce((a, g) => a + g.memberCount, 0);
   const totalPremium = groups.reduce((a, g) => a + (g.premiumAmount ?? 0), 0);
 
   return (
-    <div>
-      <PageHead
-        iconName="users"
-        title="Clients"
-        sub={`${groups.length} group HMO accounts · company-level records`}
-      />
-      <ClientsViewToggle view="groups" />
+    // Viewport work surface (DESIGN.md): the header and figures stay put; the table scrolls inside the card.
+    <div className="viewport-page flex h-full min-h-0 flex-col overflow-y-auto">
+      <ClientsHeader view="groups" sub={`${groups.length} group HMO accounts · company-level records`} />
 
-      <StatStrip
-        size="sm"
-        className="mb-4"
-        stats={[
-          { val: groups.length, label: "Group accounts" },
-          { val: totalMembers, label: "Total members" },
-          { val: pesoShort(totalPremium), label: "Group premium", cls: "text-brand" },
-          { val: groups.filter((g) => g.status === "Lapsing").length, label: "Lapsing soon", cls: "text-amber" },
-        ]}
-      />
-
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto" data-sticky-name-column={1}>
+      <Card className="flex min-h-[280px] flex-1 flex-col overflow-hidden">
+        <GlanceBand
+          stats={[
+            { val: groups.length, label: "Group accounts" },
+            { val: totalMembers, label: "Total members" },
+            { val: pesoShort(totalPremium), label: "Group premium", cls: "text-brand" },
+            { val: groups.filter((g) => g.status === "Lapsing").length, label: "Lapsing soon", cls: "text-amber" },
+          ]}
+        />
+        <div className="min-h-0 flex-1 overflow-auto overscroll-contain" data-sticky-name-column={1}>
           <table className="w-full min-w-[760px] text-left text-[13px]">
             <thead>
-              <tr className="border-b border-border-soft text-[11px] font-bold uppercase tracking-[0.05em] text-subtle">
+              <tr className="text-[11px] font-bold uppercase tracking-[0.05em] text-subtle">
                 {["Company", "Group ID", "Plan", "Members", "Group premium", "Renewal", "Status"].map((h) => (
-                  <th key={h} className="px-4 py-2.5">{h}</th>
+                  <th key={h} className="sticky top-0 z-10 border-b border-border-soft bg-surface px-4 py-2.5">{h}</th>
                 ))}
               </tr>
             </thead>

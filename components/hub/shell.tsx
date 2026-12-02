@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { signOut } from "@/app/(auth)/login/actions";
 import { cn } from "@/lib/utils";
@@ -79,35 +79,6 @@ const COUNT_KEY: Partial<Record<ScreenId, keyof ShellStats>> = {
   claims: "claims",
   travel: "travel",
   tasks: "tasks",
-};
-
-/**
- * Remembers that the user closed the sidebar's workload summary.
- *
- * Read through useSyncExternalStore rather than an effect: localStorage is an
- * external store, the server snapshot keeps hydration honest, and the custom
- * event keeps the docked sidebar and the mobile drawer — two separate mounts of
- * SidebarNav — in step without either owning the state.
- */
-const WORKLOAD_HIDDEN_KEY = "pih:sidebar:workload-hidden";
-const WORKLOAD_CHANGED = "pih:sidebar:workload-changed";
-
-const workloadCard = {
-  subscribe(onChange: () => void) {
-    window.addEventListener("storage", onChange);
-    window.addEventListener(WORKLOAD_CHANGED, onChange);
-    return () => {
-      window.removeEventListener("storage", onChange);
-      window.removeEventListener(WORKLOAD_CHANGED, onChange);
-    };
-  },
-  isHidden: () => localStorage.getItem(WORKLOAD_HIDDEN_KEY) === "1",
-  /** The server can't know; assume visible and let hydration correct it. */
-  isHiddenOnServer: () => false,
-  hide() {
-    localStorage.setItem(WORKLOAD_HIDDEN_KEY, "1");
-    window.dispatchEvent(new Event(WORKLOAD_CHANGED));
-  },
 };
 
 const compactCount = new Intl.NumberFormat("en", {
@@ -249,16 +220,6 @@ function SidebarNav({
   const main = NAV_MAIN.map((item) => withLiveBadge(item, stats));
   const work = NAV_WORK.map((item) => withLiveBadge(item, stats));
 
-  const workloadHidden = useSyncExternalStore(
-    workloadCard.subscribe,
-    workloadCard.isHidden,
-    workloadCard.isHiddenOnServer,
-  );
-
-  const workloadReady = stats.renewals != null && stats.applications != null;
-  const renewalCount = stats.renewals ?? 0;
-  const applicationCount = stats.applications ?? 0;
-  const hasWork = renewalCount > 0 || applicationCount > 0;
   return (
     <>
       {main.map((it) => (
@@ -266,31 +227,6 @@ function SidebarNav({
       ))}
       <NavSection label="Workspace" items={work} isActive={isActive} collapsed={collapsed} />
       <NavSection label="System" items={NAV_SYS} isActive={isActive} collapsed={collapsed} />
-
-      {/* Prose can't survive the icon rail; failed counts omit the card rather than showing zero. */}
-      {workloadReady && !workloadHidden && (
-        <div className={cn("mt-auto shrink-0 pt-3", collapsed && "hidden")}>
-          <div className="relative rounded-md border border-green-border bg-gradient-to-br from-brand-soft to-card p-[13px]">
-            <button
-              onClick={workloadCard.hide}
-              aria-label="Hide workload summary"
-              title="Hide workload summary"
-              className="absolute right-1 top-1 grid size-6 place-items-center rounded-sm text-subtle transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
-            >
-              <I.x size={14} />
-            </button>
-            <h5 className="mb-[3px] pr-6 text-[12.5px] font-semibold">Current workload</h5>
-            <p className="mb-2.5 text-[11.5px] leading-snug text-muted-foreground">
-              {hasWork
-                ? `${renewalCount} open renewal${renewalCount === 1 ? "" : "s"} and ${applicationCount} application${applicationCount === 1 ? "" : "s"} in progress.`
-                : "No open renewals or applications right now."}
-            </p>
-            <Link href={SCREEN_PATH.dashboard} className={cn(BTN_PRIMARY, "h-[30px] w-full rounded-sm px-2.5 text-[12.5px]")}>
-              Review dashboard
-            </Link>
-          </div>
-        </div>
-      )}
     </>
   );
 }

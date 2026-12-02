@@ -1,5 +1,6 @@
 "use client";
 
+import { Popover } from "@base-ui/react/popover";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -23,13 +24,14 @@ import {
   type RenewalDueFilter,
   type RenewalQueueRow,
 } from "@/lib/renewals/lifecycle";
+import { cn } from "@/lib/utils";
 import { I } from "../icons";
 import { useRecordNav } from "../nav";
 import { usePersona } from "../persona";
 import { useOverlays } from "../overlays/overlay-provider";
 import { RenewalNoticeReceivedModal } from "../overlays/renewal-notice-received";
 import { RenewalMarkRenewedModal } from "../overlays/renewal-mark-renewed";
-import { Avatar, Btn, DueCell, INPUT, SEL, StatusBadge } from "../primitives";
+import { Avatar, Btn, DueCell, StatusBadge } from "../primitives";
 import { ClientCell, Row, Td } from "../table";
 import { ListScreen } from "./list-screen";
 
@@ -68,6 +70,16 @@ function GroupChip({ id, name }: { id: string | null; name: string }) {
 
 /* ------------------------------- Applications ------------------------------ */
 type CompletenessState = "Complete" | "In review" | "Missing" | "Not initialized" | "Draft";
+
+const COMPLETENESS_TEXT: Record<CompletenessState, string> = {
+  Complete: "text-green",
+  "In review": "text-blue",
+  Missing: "text-red",
+  "Not initialized": "text-subtle",
+  Draft: "text-amber",
+};
+const REQ_RING_RADIUS = 8;
+const REQ_RING_LENGTH = 2 * Math.PI * REQ_RING_RADIUS;
 
 function applicationCompleteness(application: Application) {
   const progress = application.requirementProgress;
@@ -112,6 +124,48 @@ export function ApplicationsLive({ rows }: { rows: Application[] }) {
   const drafts = rows.filter((a) => a.status === "Lead").length;
   const inProgress = rows.length - drafts;
 
+  const completenessBadge = (a: (typeof viewRows)[number]) => (
+    <div className="flex items-center gap-2">
+      {a.completenessCountLabel && <span className="whitespace-nowrap font-mono text-[12px] font-semibold tabular-nums">{a.completenessCountLabel}</span>}
+      <StatusBadge status={a.completenessState} />
+    </div>
+  );
+
+  // Submitted applications open their requirements; a saved wizard draft resumes. Both sit next to
+  // the client, on the completeness they act on, so no one scrolls sideways to reach them.
+  const requirementsCell = (a: (typeof viewRows)[number]) => {
+    const draft = a.status === "Lead";
+    const resumable = draft && !!a.wizardState && typeof a.wizardState === "object" && !Array.isArray(a.wizardState);
+    if (draft && !resumable) return completenessBadge(a);
+    const open = (event: React.MouseEvent) => {
+      event.stopPropagation();
+      if (draft) overlays.openWizard({ draftApplicationId: a.id });
+      else overlays.openApplicationRequirements(a.id);
+    };
+    const p = a.requirementProgress;
+    if (draft || !p.initialized || p.required === 0) {
+      return (
+        <button type="button" onClick={open} aria-label={draft ? "Continue draft application" : `Requirements: ${a.completenessCountLabel ?? a.completenessState}`} title={draft ? "Continue application" : "Requirements"} className="group/req inline-flex items-center gap-2 rounded-md border border-border-strong bg-card px-2 py-1 text-left hover:border-brand hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25">
+          {draft ? <span className="whitespace-nowrap text-[12px] font-semibold text-brand-hover">Continue draft</span> : completenessBadge(a)}
+          <I.chevRight size={13} className="shrink-0 text-subtle group-hover/req:text-brand-hover" aria-hidden="true" />
+        </button>
+      );
+    }
+    const fraction = p.verified / p.required;
+    return (
+      <button type="button" onClick={open} aria-label={`Requirements: ${p.verified} of ${p.required} verified, ${a.completenessState}`} title="Requirements" className="group/req inline-flex items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25">
+        <svg viewBox="0 0 20 20" className="size-5 shrink-0 -rotate-90" aria-hidden="true">
+          <circle cx="10" cy="10" r={REQ_RING_RADIUS} fill="none" stroke="var(--border-strong)" strokeWidth={2.5} />
+          {fraction > 0 && <circle cx="10" cy="10" r={REQ_RING_RADIUS} fill="none" stroke={fraction === 1 ? "var(--green)" : "var(--brand)"} strokeWidth={2.5} strokeLinecap="round" strokeDasharray={`${fraction * REQ_RING_LENGTH} ${REQ_RING_LENGTH}`} />}
+        </svg>
+        <span className="leading-tight">
+          <span className="block whitespace-nowrap text-[12px] font-semibold tabular-nums">{p.verified} of {p.required} verified</span>
+          <span className={cn("block text-[11px] font-bold", COMPLETENESS_TEXT[a.completenessState])}>{a.completenessState}</span>
+        </span>
+      </button>
+    );
+  };
+
   return (
     <ListScreen
       title="Applications"
@@ -134,63 +188,26 @@ export function ApplicationsLive({ rows }: { rows: Application[] }) {
       columns={[
         { k: "referenceNo", label: "Application" },
         { k: "clientName", label: "Client" },
-        { k: "productName", label: "Product" },
+        { k: "completenessLabel", sortKey: "completenessSort", label: "Requirements" },
         { k: "status", label: "Status" },
-        { k: "completenessLabel", sortKey: "completenessSort", label: "Completeness" },
+        { k: "productName", label: "Product" },
         { k: "medicalReviewStatus", label: "Medical review" },
         { k: "applicationType", label: "Type" },
         { k: "dateStarted", label: "Started" },
-        { k: "id", label: "" },
       ]}
       renderRow={(a) => (
         <Row key={a.id} onClick={() => openContact(a.clientId)} onMouseEnter={() => prefetchContact(a.clientId)}>
           <Td><span className="font-mono text-[12px] text-muted-foreground">{a.referenceNo ?? "—"}</span></Td>
           <Td><ClientCell name={a.clientName ?? "—"} sub={a.productName ?? undefined} /></Td>
-          <Td className="text-muted-foreground">{a.productName ?? "—"}</Td>
+          <Td>{requirementsCell(a)}</Td>
           <Td><StatusBadge status={a.status} /></Td>
+          <Td className="text-muted-foreground">{a.productName ?? "—"}</Td>
           <Td>
-            <div className="flex items-center gap-2">
-              {a.completenessCountLabel && (
-                <span className="whitespace-nowrap font-mono text-[12px] font-semibold tabular-nums">
-                  {a.completenessCountLabel}
-                </span>
-              )}
-              <StatusBadge status={a.completenessState} />
-            </div>
-          </Td>
-          <Td>
-            <span className={a.medicalReviewStatus === "Pending" ? "font-semibold text-amber" : a.medicalReviewStatus === "Cleared" ? "font-semibold text-green" : "text-muted-foreground"}>
-              {a.medicalReviewStatus}
-            </span>
+            <span className={a.medicalReviewStatus === "Pending" ? "font-semibold text-amber" : a.medicalReviewStatus === "Cleared" ? "font-semibold text-green" : "text-muted-foreground"}>{a.medicalReviewStatus}</span>
             {a.medicalReviewStatus === "Pending" && <div className="mt-1 text-[11px] text-muted-foreground">Staff clearance needed before submission</div>}
           </Td>
           <Td className="text-muted-foreground">{a.applicationType}</Td>
           <Td className="text-muted-foreground">{fmtDate(a.dateStarted)}</Td>
-          <Td>
-            {a.status !== "Lead" ? (
-              <Btn
-                size="sm"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  overlays.openApplicationRequirements(a.id);
-                }}
-              >
-                Requirements
-              </Btn>
-            ) : !!a.wizardState && typeof a.wizardState === "object" && !Array.isArray(a.wizardState) && (
-              <Btn
-                size="sm"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  overlays.openWizard({
-                    draftApplicationId: a.id,
-                  });
-                }}
-              >
-                Continue application
-              </Btn>
-            )}
-          </Td>
         </Row>
       )}
     />
@@ -274,7 +291,6 @@ export function PoliciesLive({ rows }: { rows: Policy[] }) {
 
 /* --------------------------------- Renewals -------------------------------- */
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const DUE_FILTER_FIELD_LABEL = "text-[11.5px] font-bold uppercase tracking-[0.05em] text-subtle";
 
 export function RenewalsLive({ rows, noticeRequestOffsetDays, canSyncPolicies }: {
   rows: RenewalQueueRow[];
@@ -381,9 +397,58 @@ export function RenewalsLive({ rows, noticeRequestOffsetDays, canSyncPolicies }:
     }
   };
 
+  // Renewal date filter: one toolbar chip naming the current choice; mode, inputs and Clear open in a popover.
+  const ctrl = "h-8 rounded-md border border-border-strong bg-card px-2 text-[12.5px] font-semibold text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25 aria-[invalid=true]:border-red";
+  const fmtShort = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+  const dueSummary = dueMode === "month" ? `${MONTH_NAMES[dueMonth - 1].slice(0, 3)} ${dueYear}`
+    : dueMode === "range" && (dueFrom || dueTo) ? `${dueFrom ? fmtShort(dueFrom) : "…"} – ${dueTo ? fmtShort(dueTo) : "…"}`
+      : "Any date";
+  const monthInputs = (
+    <>
+      <select aria-label="Renewal month" className={ctrl} value={dueMonth} aria-invalid={dueProblem ? true : undefined} aria-describedby={describedBy} onChange={(e) => setDueMonth(Number(e.target.value))}>
+        {MONTH_NAMES.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+      </select>
+      <select aria-label="Renewal year" className={ctrl} value={dueYear} aria-invalid={dueProblem ? true : undefined} aria-describedby={describedBy} onChange={(e) => setDueYear(Number(e.target.value))}>
+        {dueYears.map((year) => <option key={year} value={year}>{year}</option>)}
+      </select>
+    </>
+  );
+  const rangeInputs = (
+    <>
+      <input type="date" aria-label="Renewal date from" className={cn(ctrl, "w-[140px] font-medium")} max="9999-12-31" value={dueFrom} aria-invalid={fromInvalid ? true : undefined} aria-describedby={fromInvalid ? dueErrorId : undefined} onChange={(e) => setDueFrom(e.target.value)} />
+      <span className="text-[12px] text-muted-foreground">to</span>
+      <input type="date" aria-label="Renewal date to" className={cn(ctrl, "w-[140px] font-medium")} max="9999-12-31" value={dueTo} aria-invalid={toInvalid ? true : undefined} aria-describedby={toInvalid ? dueErrorId : undefined} onChange={(e) => setDueTo(e.target.value)} />
+    </>
+  );
+  const errorText = dueProblem && <span id={dueErrorId} role="alert" className="text-[12px] font-semibold text-red">{dueProblem}</span>;
+  const popoverDue = (
+    <Popover.Root>
+      <Popover.Trigger className={cn("inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25", dueMode !== "any" ? "border-brand bg-brand-soft text-brand-hover" : "border-border-strong bg-card text-muted-foreground hover:text-foreground", dueProblem && "border-red text-red")}>
+        <I.calendar size={15} /> Renewal date{dueMode !== "any" && <span className="font-bold">: {dueSummary}</span>}
+        <I.chevDown size={14} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50 outline-none">
+          <Popover.Popup className="w-[320px] max-w-[calc(100vw-24px)] space-y-3 rounded-lg border border-border bg-card p-3.5 shadow-pop outline-none">
+            <Popover.Title className="text-[13.5px] font-bold">Renewal date</Popover.Title>
+            <div role="group" aria-label="Date filter" className="flex rounded-md border border-border bg-surface-3 p-0.5">
+              {([["any", "Any"], ["month", "Month"], ["range", "Range"]] as const).map(([id, text]) => (
+                <button key={id} type="button" aria-pressed={dueMode === id} onClick={() => setDueMode(id)} className={cn("flex-1 rounded-[5px] py-1 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30", dueMode === id ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground")}>{text}</button>
+              ))}
+            </div>
+            {dueMode === "month" && <div className="flex gap-2">{monthInputs}</div>}
+            {dueMode === "range" && <div className="flex flex-wrap items-center gap-2">{rangeInputs}</div>}
+            {errorText}
+            {dueMode !== "any" && <button type="button" onClick={clearDueFilter} className="text-[12.5px] font-semibold text-brand-hover hover:text-brand">Clear date filter</button>}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
   return (
     <>
     <ListScreen
+      toolbarFilters={popoverDue}
       title="Renewals"
       sub={`${rows.length} renewals tracked · ${due30} due within 30 days`}
       icon={I.refresh}
@@ -415,99 +480,6 @@ export function RenewalsLive({ rows, noticeRequestOffsetDays, canSyncPolicies }:
         : f === "Notice missing" ? noticeMissing(r)
         : r._filter === f}
       rowMatches={(r) => matchesRenewalDueFilter(r, dueFilter)}
-      filterBar={
-        <>
-          <label className="flex flex-col gap-1">
-            <span className={DUE_FILTER_FIELD_LABEL}>Renewal date</span>
-            <select
-              className={SEL}
-              aria-label="Renewal date filter"
-              value={dueMode}
-              onChange={(e) => setDueMode(e.target.value as RenewalDueFilter["mode"])}
-            >
-              <option value="any">Any date</option>
-              <option value="month">Month</option>
-              <option value="range">Date range</option>
-            </select>
-          </label>
-          {dueMode === "month" && (
-            <>
-              <label className="flex flex-col gap-1">
-                <span className={DUE_FILTER_FIELD_LABEL}>Month</span>
-                <select
-                  className={SEL}
-                  value={dueMonth}
-                  aria-invalid={dueProblem ? true : undefined}
-                  aria-describedby={describedBy}
-                  onChange={(e) => setDueMonth(Number(e.target.value))}
-                >
-                  {MONTH_NAMES.map((name, i) => (
-                    <option key={name} value={i + 1}>{name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className={DUE_FILTER_FIELD_LABEL}>Year</span>
-                <select
-                  className={SEL}
-                  value={dueYear}
-                  aria-invalid={dueProblem ? true : undefined}
-                  aria-describedby={describedBy}
-                  onChange={(e) => setDueYear(Number(e.target.value))}
-                >
-                  {dueYears.map((year) => (
-                    <option key={year} value={year}>{year}</option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
-          {dueMode === "range" && (
-            <>
-              <label className="flex flex-col gap-1">
-                <span className={DUE_FILTER_FIELD_LABEL}>From</span>
-                <input
-                  type="date"
-                  className={INPUT}
-                  style={{ width: 150 }}
-                  max="9999-12-31"
-                  value={dueFrom}
-                  aria-invalid={fromInvalid ? true : undefined}
-                  aria-describedby={fromInvalid ? dueErrorId : undefined}
-                  onChange={(e) => setDueFrom(e.target.value)}
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className={DUE_FILTER_FIELD_LABEL}>To</span>
-                <input
-                  type="date"
-                  className={INPUT}
-                  style={{ width: 150 }}
-                  max="9999-12-31"
-                  value={dueTo}
-                  aria-invalid={toInvalid ? true : undefined}
-                  aria-describedby={toInvalid ? dueErrorId : undefined}
-                  onChange={(e) => setDueTo(e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          {dueMode !== "any" && (
-            <button
-              type="button"
-              onClick={clearDueFilter}
-              className="h-9 text-[12px] font-semibold text-brand-hover hover:text-brand"
-            >
-              Clear date filter
-            </button>
-          )}
-          {dueProblem && (
-            <p id={dueErrorId} role="alert" className="basis-full text-[12px] font-semibold text-red">
-              {dueProblem}
-            </p>
-          )}
-        </>
-      }
       rows={rows.map((r) => ({ ...r, _filter: r.status }))}
       defaultSort={{ key: "renewalDueDate", dir: "asc" }}
       emptyText="No renewals tracked yet."

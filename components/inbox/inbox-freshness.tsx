@@ -20,7 +20,7 @@ export function InboxFreshness({ revision, selectedMessageId, page }: { revision
   const changed = state.revision !== revision;
   function refresh() {
     const pane = new URL(window.location.href).searchParams.getAll("pane");
-    const href = withMailboxPane(`/inbox?page=1${selectedMessageId ? `&message=${encodeURIComponent(selectedMessageId)}` : ""}`, mailboxPaneVisible(pane, selectedMessageId));
+    const href = withMailboxPane(`/inbox?page=1${selectedMessageId ? `&message=${encodeURIComponent(selectedMessageId)}` : ""}`, mailboxPaneVisible(pane, true));
     startTransition(() => {
       if (page === 1 && window.location.pathname + window.location.search === href) router.refresh();
       else router.replace(href, { scroll: false });

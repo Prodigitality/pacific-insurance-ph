@@ -163,6 +163,35 @@ export function StatStrip({
   );
 }
 
+const GLANCE_COLS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-3",
+  4: "grid-cols-4 max-[900px]:grid-cols-2",
+  5: "grid-cols-5 max-[1100px]:grid-cols-3 max-[700px]:grid-cols-2",
+};
+
+/**
+ * The dashboard's glance figures (22px number over a 12px label, hairline dividers) as the top band
+ * of a list card, so the counts read as a summary of the list beneath. Cell hairlines are drawn per
+ * cell, so a partly filled last row on narrow screens shows no grey gaps.
+ */
+export function GlanceBand({ stats }: { stats: Stat[] }) {
+  return (
+    <div className={cn("grid shrink-0 border-b border-border-soft", GLANCE_COLS[stats.length] ?? "grid-cols-[repeat(auto-fit,minmax(160px,1fr))]")}>
+      {stats.map((s) => (
+        <div key={s.label} className="px-4 py-3.5 shadow-[1px_0_0_var(--border-soft),0_1px_0_var(--border-soft)]">
+          <div className={cn("text-[22px] font-[760] leading-none tracking-[-0.02em] tabular-nums", s.cls)} style={{ color: s.color }}>
+            {s.val}
+          </div>
+          <div className="mt-1.5 text-[12px] font-[550] text-muted-foreground">{s.label}</div>
+          {s.extra}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- Avatar ---------- */
 export function Avatar({
   name,

@@ -73,9 +73,10 @@ export function Th<T>({
   );
 }
 
-export function Table({ children, stickyNameColumn }: { children: ReactNode; stickyNameColumn?: 1 | 2 }) {
+/** `className` extends the scroll wrapper, e.g. `min-h-0 flex-1 overflow-auto` to scroll rows inside a bounded card. */
+export function Table({ children, stickyNameColumn, className }: { children: ReactNode; stickyNameColumn?: 1 | 2; className?: string }) {
   return (
-    <div className="w-full overflow-x-auto" data-sticky-name-column={stickyNameColumn}>
+    <div className={cn("w-full overflow-x-auto", className)} data-sticky-name-column={stickyNameColumn}>
       <table className="w-full border-collapse">{children}</table>
     </div>
   );

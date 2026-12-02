@@ -3,7 +3,6 @@
 import { Popover } from "@base-ui/react/popover";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
 
 import { toggleTaskAction } from "@/app/(app)/tasks/actions";
 import type { DashboardStats } from "@/lib/queries/dashboard";
@@ -15,6 +14,7 @@ import type { Task as RealTask } from "@/lib/repositories/tasks/task.entity";
 import type { TravelRequest } from "@/lib/repositories/travel/travel-request.entity";
 import { cn } from "@/lib/utils";
 import { fmtDate, money, peso } from "@/lib/format";
+import { ActivityDrawer, ActivityDrawerButton } from "./activity-drawer";
 import type { Tone } from "./tone";
 import { I, type IconName } from "./icons";
 import { useOverlays } from "./overlays/overlay-provider";
@@ -26,7 +26,8 @@ import {
 } from "./primitives";
 import { ClientCell, Td } from "./table";
 import { QueueTable } from "./dashboard/queue-table";
-import { taskBucket } from "./task-buckets";
+import { BUCKET_LABEL, TAG_TONE, taskBucket, type TaskBucket } from "./task-buckets";
+import { TaskRow } from "./task-row";
 import { useRecordNav, useScreenNav } from "./nav";
 import type { ScreenId } from "./shell";
 
@@ -75,27 +76,30 @@ const BOOK: { id: ScreenId; key: keyof DashboardStats["kpis"]; label: string }[]
  * queue drops to a grey dot so the counts that do need attention stand out.
  */
 function GlanceCard({ setScreen, stats }: Nav & { stats: DashboardStats }) {
+  const attentionRow = (a: (typeof ATTENTION)[number]) => {
+    const n = stats.alerts[a.key];
+    return (
+      <button key={a.id} type="button" onClick={() => setScreen(a.id)} className="flex items-center gap-2 rounded-sm py-1 text-left text-[12.5px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
+        <span className={cn("size-2 shrink-0 rounded-full", n ? `bg-current ${TONE_TEXT[a.tone]}` : "bg-border-strong")} />
+        <span className={cn("font-semibold tabular-nums", n ? TONE_TEXT[a.tone] : "text-subtle")}>{n}</span>
+        <span className="min-w-0 truncate">{a.label}</span>
+      </button>
+    );
+  };
   return (
-    <div className="mb-4 overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-      <div className="grid grid-cols-6 divide-x divide-border-soft max-[1200px]:grid-cols-3 max-[1200px]:divide-x-0">
+    // shrink-0: inside the viewport-page column, overflow-hidden would otherwise let this card be
+    // squeezed below its content on short screens; the page scrolls instead.
+    <div className="mb-4 shrink-0 overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+      <div className="grid grid-cols-6 gap-px bg-border-soft max-[1200px]:grid-cols-3 max-[640px]:grid-cols-2">
         {BOOK.map((b) => (
-          <button key={b.key} type="button" onClick={() => setScreen(b.id)} className="px-4 py-3.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-brand/25">
+          <button key={b.key} type="button" onClick={() => setScreen(b.id)} className="bg-card px-4 py-3.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-brand/25">
             <div className="text-[22px] font-[760] leading-none tracking-[-0.02em] tabular-nums">{stats.kpis[b.key]}</div>
             <div className="mt-1.5 text-[12px] font-[550] text-muted-foreground">{b.label}</div>
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-4 gap-x-4 border-t border-border-soft bg-surface-2 px-4 py-2.5 max-[1200px]:grid-cols-2">
-        {ATTENTION.map((a) => {
-          const n = stats.alerts[a.key];
-          return (
-            <button key={a.id} type="button" onClick={() => setScreen(a.id)} className="flex items-center gap-2 rounded-sm py-1 text-left text-[12.5px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
-              <span className={cn("size-2 shrink-0 rounded-full", n ? `bg-current ${TONE_TEXT[a.tone]}` : "bg-border-strong")} />
-              <span className={cn("font-semibold tabular-nums", n ? TONE_TEXT[a.tone] : "text-subtle")}>{n}</span>
-              <span className="min-w-0 truncate">{a.label}</span>
-            </button>
-          );
-        })}
+      <div className="grid grid-cols-4 gap-x-4 border-t border-border-soft bg-surface-2 px-4 py-2.5 max-[1200px]:grid-cols-2 max-[640px]:grid-cols-1">
+        {ATTENTION.map(attentionRow)}
       </div>
     </div>
   );
@@ -182,31 +186,6 @@ function RevenueWidget({ setScreen, stats }: Nav & { stats: DashboardStats }) {
         <Btn onClick={() => setScreen("payments")}>View breakdown</Btn>
       </div>
     </div>
-  );
-}
-
-/* ---------- Recent activity drawer ---------- */
-/** Recent activity outside the page flow, so the dashboard ends at the work card. */
-function ActivityDrawer({ stats, onClose }: { stats: DashboardStats; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return createPortal(
-    <div className="fixed inset-0 z-[80] bg-black/25" onMouseDown={onClose}>
-      <aside role="dialog" aria-modal="true" aria-label="Recent activity" onMouseDown={(e) => e.stopPropagation()}
-        className="absolute inset-y-0 right-0 flex w-[400px] max-w-[92vw] flex-col border-l border-border bg-card shadow-pop">
-        <div className="flex items-center justify-between gap-3 border-b border-border-soft px-[18px] py-3">
-          <h2 className="flex items-center gap-2 text-[14.5px] font-[650]"><I.clock size={16} className="text-muted-foreground" /> Recent activity</h2>
-          <button type="button" onClick={onClose} aria-label="Close recent activity" autoFocus className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
-            <I.x size={15} />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto"><ActivityFeed stats={stats} /></div>
-      </aside>
-    </div>,
-    document.body,
   );
 }
 
@@ -379,53 +358,58 @@ function TasksPanel({ tasks }: { tasks: RealTask[] }) {
       }
     });
 
-  /** One list, oldest due first: the title names the work, so no group headings or tag chips. */
-  const dueLabel = (t: RealTask) => {
-    const d = daysUntil(t.dueDate);
-    if (d == null) return { text: "No date", late: false };
-    if (d < 0) return { text: d === -1 ? "1 day late" : `${-d} days late`, late: true };
-    if (d === 0) return { text: "Today", late: false };
-    return { text: taskBucket(t.dueDate).meta, late: false };
-  };
-  const byDue = [...shownTasks].sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
   const overdueCount = shownTasks.filter((t) => !t.done && taskBucket(t.dueDate).bucket === "overdue").length;
-  const checkbox = (t: RealTask) => (
-    <span className={cn(
-      "grid size-[18px] shrink-0 place-items-center rounded-md border-[1.6px] transition-colors",
-      t.done ? "border-brand bg-brand text-white" : "border-border-strong text-transparent",
-    )}>
-      {t.done && <I.check size={13} />}
-    </span>
-  );
-  const draftLink = (t: RealTask) => persona.role !== "agent" && t.renewalDraftId ? (
-    <button type="button" onClick={() => setDraftId(t.renewalDraftId)} className="rounded-sm text-[11.5px] font-semibold text-brand-hover underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
-      {t.renewalDraftStatus === "Draft" ? "Open draft" : "View draft"}
-    </button>
-  ) : null;
   const draftModal = persona.role !== "agent" && draftId ? (
     <RenewalEmailDraftModal key={draftId} draftId={draftId} onClose={() => setDraftId(null)} />
   ) : null;
-  const emptyRow = shownTasks.length === 0 ? (
-    <div className="px-[18px] py-3 text-[12.5px] text-subtle">No tasks yet. Add one with New task.</div>
-  ) : null;
+
+  // The Tasks page in small: Open/Done/All and type filters, then the same three due columns.
+  const [show, setShow] = useState<"open" | "done" | "all">("open");
+  const [type, setType] = useState("All");
+  const openCount = shownTasks.filter((t) => !t.done).length;
+  const types = [...new Set(shownTasks.map((t) => t.tag))].sort((a, b) => {
+    const order = Object.keys(TAG_TONE);
+    return (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b);
+  });
+  const visible = [...shownTasks]
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"))
+    .filter((t) => (show === "open" ? !t.done : show === "done" ? t.done : true) && (type === "All" || t.tag === type));
+  const BUCKETS: { key: TaskBucket; tone: string }[] = [{ key: "overdue", tone: "red" }, { key: "today", tone: "amber" }, { key: "week", tone: "blue" }];
 
   return (
-    <div>
-      {overdueCount > 0 && <div className="border-b border-border-soft px-[18px] py-2 text-[12px] text-muted-foreground"><span className="font-semibold text-red">{overdueCount} late</span> · oldest first</div>}
-      <ul className="divide-y divide-border-soft">
-        {emptyRow && <li>{emptyRow}</li>}
-        {byDue.map((t) => {
-          const due = dueLabel(t);
+    // Fills the work card's tab panel; each column scrolls on its own (stacked into one scroll when narrow).
+    <div className="absolute inset-0 flex flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-border-soft px-[18px] py-2">
+        <div role="group" aria-label="Show tasks" className="flex rounded-md border border-border bg-surface-3 p-0.5">
+          {([["open", "Open", openCount], ["done", "Done", shownTasks.length - openCount], ["all", "All", shownTasks.length]] as const).map(([id, text, n]) => (
+            <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)} className={cn("inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-0.5 text-[12px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30", show === id ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground")}>
+              {text}<span className="text-[11px] tabular-nums text-subtle">{n}</span>
+            </button>
+          ))}
+        </div>
+        <select aria-label="Task type" value={type} onChange={(e) => setType(e.target.value)} className="h-7 rounded-md border border-border-strong bg-card px-2 text-[12px] font-semibold text-foreground">
+          <option value="All">All types</option>
+          {types.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+        </select>
+        {overdueCount > 0 && show !== "done" && <span className="ml-auto text-[12px] font-semibold text-red">{overdueCount} late</span>}
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-3 divide-x divide-border-soft max-[1100px]:grid-cols-1 max-[1100px]:divide-x-0 max-[1100px]:overflow-y-auto">
+        {BUCKETS.map((b) => {
+          const items = visible.filter((t) => taskBucket(t.dueDate).bucket === b.key);
           return (
-            <li key={t.id} className="flex items-center gap-[11px] px-[18px] py-2.5 transition-colors hover:bg-hover">
-              <button type="button" onClick={() => toggle(t)} aria-label={`${t.done ? "Reopen" : "Complete"} ${t.title}`} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">{checkbox(t)}</button>
-              <span className={cn("min-w-0 flex-1 truncate text-[13px]", t.done && "text-subtle line-through")} title={t.title}>{t.title}</span>
-              {draftLink(t)}
-              <span className={cn("shrink-0 text-[12px] tabular-nums", due.late && !t.done ? "font-semibold text-red" : "text-subtle")}>{due.text}</span>
-            </li>
+            <section key={b.key} aria-label={BUCKET_LABEL[b.key]} className="flex min-h-0 flex-col">
+              <h4 className="sticky top-0 z-10 flex items-center gap-2 border-b border-border-soft bg-surface-2 px-[18px] py-1.5 text-[11.5px] font-bold uppercase tracking-[0.05em] text-muted-foreground">
+                <span className="size-2 rounded-full" style={{ background: `var(--${b.tone})` }} aria-hidden="true" />{BUCKET_LABEL[b.key]}<span className="font-semibold tabular-nums text-subtle">{items.length}</span>
+              </h4>
+              <div className="min-h-0 flex-1 divide-y divide-border-soft overflow-y-auto overscroll-contain max-[1100px]:overflow-visible">
+                {items.length === 0
+                  ? <p className="px-[18px] py-3 text-[12.5px] text-muted-foreground">{shownTasks.length === 0 ? "No tasks yet. Add one with New task." : "Nothing here."}</p>
+                  : items.map((t) => <TaskRow key={t.id} task={t} onToggle={() => toggle(t)} onOpenDraft={persona.role !== "agent" ? () => setDraftId(t.renewalDraftId) : undefined} />)}
+              </div>
+            </section>
           );
         })}
-      </ul>
+      </div>
       {draftModal}
     </div>
   );
@@ -672,9 +656,10 @@ export function Dashboard({
     </span>
   );
   const [activityOpen, setActivityOpen] = useState(false);
+  // Fills the rest of the screen (at least 320px); tabs and the active list scroll inside the card.
   const workCard = (
-    <Card className="grid grid-cols-[220px_1fr] overflow-hidden max-[900px]:grid-cols-1">
-      <div className="flex h-full flex-col border-r border-border-soft bg-card p-2 max-[900px]:flex-row max-[900px]:overflow-x-auto max-[900px]:border-b max-[900px]:border-r-0" role="tablist" aria-label="Work" aria-orientation="vertical">
+    <Card className="grid min-h-[320px] flex-1 grid-cols-[220px_1fr] grid-rows-[minmax(0,1fr)] overflow-hidden max-[900px]:grid-cols-1 max-[900px]:grid-rows-[auto_minmax(0,1fr)]">
+      <div className="flex min-h-0 flex-col overflow-y-auto border-r border-border-soft bg-card p-2 max-[900px]:flex-row max-[900px]:overflow-x-auto max-[900px]:overflow-y-hidden max-[900px]:border-b max-[900px]:border-r-0" role="tablist" aria-label="Work" aria-orientation="vertical">
         {WORK_TABS.map((w) => {
           const on = workTab === w.id;
           return (
@@ -691,17 +676,21 @@ export function Dashboard({
           );
         })}
       </div>
-      <div className="min-w-0">
-        <div className="flex items-center justify-between gap-3 border-b border-border-soft px-[18px] pt-3">
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-soft px-[18px] pt-3">
           <h3 className="pb-2.5 text-[14.5px] font-[650]">{activeWork.label}</h3>
           {workActions}
         </div>
-        {workPanel(workTab)}
+        <div role="tabpanel" aria-label={activeWork.label} tabIndex={0} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          {workPanel(workTab)}
+        </div>
       </div>
     </Card>
   );
   return (
-    <div>
+    // One screen: the header, glance and revenue stay put while the work card's list scrolls inside it.
+    // If the window is too short for the card's minimum height, this page region scrolls instead of the shell.
+    <div className="viewport-page flex h-full min-h-0 flex-col overflow-y-auto">
       <PageHead
         title={`${greeting}, ${persona.userName.split(" ")[0]}`}
         /* One expression, not `{dateStr} · text`: the React Compiler's SSR output
@@ -710,10 +699,7 @@ export function Dashboard({
         sub={`${dateStr} · Here’s what needs your attention today.`}
         actions={
           <div className="flex items-center gap-2">
-            <Btn onClick={() => setActivityOpen((v) => !v)} aria-expanded={activityOpen} aria-haspopup="dialog">
-              <I.clock size={15} /> Recent activity
-              {stats.activity.length > 0 && <span className="rounded-full bg-surface-3 px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{stats.activity.length}</span>}
-            </Btn>
+            <ActivityDrawerButton count={stats.activity.length} open={activityOpen} onClick={() => setActivityOpen((v) => !v)} />
             {persona.can("dashboard", "export") && <ExportMenu />}
           </div>
         }
@@ -721,7 +707,7 @@ export function Dashboard({
       <GlanceCard setScreen={setScreen} stats={stats} />
       <RevenueWidget setScreen={setScreen} stats={stats} />
       {workCard}
-      {activityOpen && <ActivityDrawer stats={stats} onClose={() => setActivityOpen(false)} />}
+      {activityOpen && <ActivityDrawer title="Recent activity" onClose={() => setActivityOpen(false)}><ActivityFeed stats={stats} /></ActivityDrawer>}
     </div>
   );
 }

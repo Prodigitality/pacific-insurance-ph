@@ -1,7 +1,8 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 
 import { assignCommissionContactAction, fileCommissionVoucherAction, updateCommissionAction } from "@/app/(app)/payments/actions";
 import { PdfUpload } from "@/components/documents/pdf-upload";
@@ -38,7 +39,7 @@ const fmtDate = (iso: string | null) =>
     : "—";
 
 /** Reusable commission tracker rendered at /commissions and under Payments. */
-export function CommissionsLive({ commissions, commissionContacts }: { commissions: CommissionTrackerRow[]; commissionContacts: ExternalContact[] }) {
+export function CommissionsLive({ commissions, commissionContacts, viewSwitch }: { commissions: CommissionTrackerRow[]; commissionContacts: ExternalContact[]; viewSwitch?: ReactNode }) {
   const router = useRouter();
   const overlays = useOverlays();
   const persona = usePersona();
@@ -118,152 +119,141 @@ export function CommissionsLive({ commissions, commissionContacts }: { commissio
     });
   };
 
+  const contactReady = (c: CommissionTrackerRow) =>
+    Boolean(c.clientId && c.pacificCrossContactId && c.pacificCrossContactStatus === "Active" && c.pacificCrossContactEmail);
+  const hasActions = (c: CommissionTrackerRow) => canAct && (c.canFileVoucher || c.canUpdateCommission);
+  const itemCls = "flex w-full cursor-default flex-col items-start rounded-md px-2.5 py-1.5 text-left text-[13px] font-[550] outline-none data-[highlighted]:bg-hover data-[disabled]:cursor-not-allowed data-[disabled]:text-subtle";
+
+  /**
+   * The Status chip is the actions button (like the Applications requirements cell): it opens every
+   * commission step in one menu, each with a hint, and says why an unavailable step is blocked.
+   * The menu is portalled, so the scrolling table never clips it.
+   */
+  const statusCell = (c: CommissionTrackerRow) => {
+    const status = label(c);
+    if (!hasActions(c)) return <StatusBadge status={status} />;
+    const menu = (openFiling: (() => void) | null) => (
+      <Menu.Root>
+        <Menu.Trigger
+          aria-label={`${status}: commission actions for ${c.clientName ?? c.orNumber ?? "commission"}`}
+          className="inline-flex items-center gap-1 rounded-md border border-transparent px-1 py-0.5 hover:border-border-strong hover:bg-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/25 data-[popup-open]:border-brand data-[popup-open]:bg-brand-soft"
+        >
+          <StatusBadge status={status} />
+          <I.chevDown size={13} className="text-subtle" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner side="bottom" align="start" sideOffset={6} className="z-50 outline-none">
+            <Menu.Popup className="w-[248px] rounded-lg border border-border bg-card p-1 shadow-pop outline-none">
+              {!c.clientId && c.canUpdateCommission && <p className="px-2.5 py-1.5 text-[12px] text-red">No client on this commission; a voucher can’t be filed.</p>}
+              {openFiling && (
+                <Menu.Item className={itemCls} disabled={!c.clientId} onClick={openFiling}>
+                  {c.voucherDocumentId ? "Replace voucher" : "File voucher"}
+                  <span className="text-[11.5px] font-normal text-subtle">Upload the carrier’s original PDF</span>
+                </Menu.Item>
+              )}
+              {c.canUpdateCommission && !c.voucherDocumentId && (
+                <>
+                  <Menu.Item className={itemCls} disabled={!contactReady(c)} onClick={() => requestVoucher(c)}>
+                    Request voucher
+                    <span className="text-[11.5px] font-normal text-subtle">{contactReady(c) ? `Email ${c.pacificCrossContactName ?? "the commission contact"}` : "Assign an active commission contact first"}</span>
+                  </Menu.Item>
+                  <Menu.Item className={itemCls} onClick={() => void updateStep(c, "follow-up")}>Log follow-up</Menu.Item>
+                </>
+              )}
+              {c.canUpdateCommission && status !== "Paid" && (
+                <>
+                  <div className="my-1 h-px bg-border-soft" />
+                  <Menu.Item className={itemCls} onClick={() => void updateStep(c, "paid")}>
+                    Mark paid
+                    <span className="text-[11.5px] font-normal text-subtle">Records payment; doesn’t file a voucher</span>
+                  </Menu.Item>
+                </>
+              )}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+    );
+    // Menu clicks bubble through the portal in React; stop them before the row opens the contact.
+    return (
+      <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
+        {c.canFileVoucher ? <VoucherFilingControl commission={c} renderTrigger={(openFiling) => menu(openFiling)} /> : menu(null)}
+      </span>
+    );
+  };
+
   return (
     <ListScreen
       title="Commissions"
       sub="Commission payments and carrier voucher filing"
+      viewSwitch={viewSwitch}
       icon={I.peso}
       stats={[
         { val: count("Requested"), label: "Requested", color: "var(--violet)" },
         { val: count("Follow-up"), label: "Follow-up pending", color: "var(--amber)" },
         { val: commissions.filter((commission) => commission.voucherDocumentId && commission.canReadVoucher).length, label: "Originals filed · visible", color: "var(--blue)" },
-        {
-          val: canSeeAmounts ? moneyTotals(paidTotals) : "Restricted",
-          label: `Paid actual amounts · ${count("Paid")} paid`,
-          color: "var(--brand)",
-        },
-        {
-          val: canSeeAmounts ? moneyTotals(paidEstimates) : "Restricted",
-          label: `Estimates only · ${paidMissingActual} paid without actual`,
-          color: "var(--amber)",
-        },
+        { val: canSeeAmounts ? moneyTotals(paidTotals) : "Restricted", label: `Paid actual amounts · ${count("Paid")} paid`, color: "var(--brand)" },
+        { val: canSeeAmounts ? moneyTotals(paidEstimates) : "Restricted", label: `Estimates only · ${paidMissingActual} paid without actual`, color: "var(--amber)" },
       ]}
       filters={["Requested", "Follow-up", "Received", "Paid"]}
-      rows={commissions.map((commission) => ({
-        ...commission,
-        _filter: label(commission),
-      }))}
+      rows={commissions.map((commission) => ({ ...commission, _filter: label(commission) }))}
       defaultSort={{ key: "createdAt", dir: "desc" }}
       emptyText="No commissions yet — verify a payment with an OR number to start one."
       columns={[
         { k: "orNumber", label: "OR number" },
         { k: "clientName", label: "Client" },
-        { k: "policyRef", label: "Policy" },
-        { k: "estimatedAmount", label: "Commission", num: true },
         { k: "status", label: "Status" },
+        { k: "estimatedAmount", label: "Commission", num: true },
+        { k: "policyRef", label: "Policy" },
         { k: "clientId", label: "Commission contact" },
         { k: "followUpDate", label: "Last follow-up" },
         { k: "voucherReference", label: "Carrier voucher" },
-        { k: "id", label: "" },
       ]}
-      renderRow={(commission) => {
-        const displayLabel = label(commission);
-        return (
-          <Row
-            key={commission.id}
-            onClick={() => commission.clientId && openContact(commission.clientId)}
-          >
-            <Td>
-              <span className="font-mono text-[12px]">{commission.orNumber ?? "—"}</span>
-            </Td>
-            <Td>
-              <div className="flex items-center gap-2.5">
-                <Avatar name={commission.clientName ?? "—"} size={28} />
-                <span className="text-[13px] font-semibold">
-                  {commission.clientName ?? "—"}
+      renderRow={(c) => (
+        <Row key={c.id} onClick={() => c.clientId && openContact(c.clientId)}>
+          <Td><span className="font-mono text-[12px]">{c.orNumber ?? "—"}</span></Td>
+          <Td>
+            <div className="flex items-center gap-2.5">
+              <Avatar name={c.clientName ?? "—"} size={28} />
+              <span className="text-[13px] font-semibold">{c.clientName ?? "—"}</span>
+            </div>
+          </Td>
+          <Td>
+            {statusCell(c)}
+            {label(c) === "Paid" && c.paidDate && <div className="mt-1 text-[11px] text-subtle">Paid {fmtDate(c.paidDate)}</div>}
+          </Td>
+          <Td className="text-right font-mono font-semibold tabular-nums">
+            {canSeeAmounts ? (
+              c.amount != null ? (
+                <span>
+                  {money(c.amount, c.currency ?? c.premiumCurrency)}
+                  <span className="block text-[11px] font-normal text-subtle">Actual amount</span>
                 </span>
-              </div>
-            </Td>
-            <Td className="text-muted-foreground">{commission.policyRef ?? "—"}</Td>
-            <Td className="text-right font-mono font-semibold tabular-nums">
-              {canSeeAmounts ? (
-                commission.amount != null ? (
-                  <span>
-                    {money(commission.amount, commission.currency ?? commission.premiumCurrency)}
-                    <span className="block text-[11px] font-normal text-subtle">Actual amount</span>
-                  </span>
-                ) : commission.estimatedAmount != null ? (
-                  <span className="text-muted-foreground">
-                    Estimate · {money(commission.estimatedAmount, commission.currency ?? commission.premiumCurrency)}
-                    {commission.ratePct != null && (
-                      <span className="block text-[11px] font-normal text-subtle">
-                        {commission.ratePct}% · net of VAT and WHT
-                      </span>
-                    )}
-                    <CommissionBreakdownToggle commission={commission} />
-                  </span>
-                ) : (
-                  <CommissionRatePending commission={commission} />
-                )
-              ) : (
-                <span
-                  title="Hidden — commission amounts are restricted for your role"
-                  className="text-subtle"
-                >
-                  •••••
+              ) : c.estimatedAmount != null ? (
+                <span className="text-muted-foreground">
+                  Estimate · {money(c.estimatedAmount, c.currency ?? c.premiumCurrency)}
+                  {c.ratePct != null && <span className="block text-[11px] font-normal text-subtle">{c.ratePct}% · net of VAT and WHT</span>}
+                  <CommissionBreakdownToggle commission={c} />
                 </span>
-              )}
-            </Td>
-            <Td>
-              <StatusBadge
-                status={
-                  displayLabel === "Requested"
-                    ? "Requested"
-                    : displayLabel === "Follow-up"
-                      ? "Follow-up"
-                      : displayLabel
-                }
-              />
-            </Td>
-            <Td>
-              {canAct && commission.canUpdateCommission ? (
-                <span onClick={(event) => event.stopPropagation()}>
-                  <select aria-label={`Commission contact for ${commission.clientName ?? commission.orNumber ?? "commission"}`} className="h-8 max-w-[190px] rounded-md border border-border-strong bg-card px-2 text-[11.5px]" value={commission.pacificCrossContactId ?? ""} onChange={(event) => assignContact(commission, event.target.value)}>
-                    <option value="">Assign contact…</option>
-                    {commission.pacificCrossContactId && !commissionContacts.some((contact) => contact.id === commission.pacificCrossContactId) && <option value={commission.pacificCrossContactId}>{commission.pacificCrossContactName ?? "Inactive contact"} (inactive)</option>}
-                    {commissionContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}</option>)}
-                  </select>
-                </span>
-              ) : <span className="text-muted-foreground">{commission.pacificCrossContactName ?? "Not assigned"}</span>}
-            </Td>
-            <Td className="text-muted-foreground">{fmtDate(commission.followUpDate)}</Td>
-            <Td>
-              <VoucherOriginal commission={commission} />
-            </Td>
-            <Td>
-              <span
-                className="flex flex-wrap justify-end gap-1.5"
-                onClick={(event) => event.stopPropagation()}
-              >
-                {canAct && commission.canFileVoucher && <VoucherFilingControl commission={commission} />}
-                {canAct && commission.canUpdateCommission && !commission.clientId && (
-                  <span className="max-w-[240px] whitespace-normal text-[12px] text-red">This commission has no client; voucher cannot be filed.</span>
-                )}
-                {canAct && commission.canUpdateCommission && !commission.voucherDocumentId && (
-                  <>
-                    <Btn size="sm" disabled={!commission.clientId || !commission.pacificCrossContactId || commission.pacificCrossContactStatus !== "Active" || !commission.pacificCrossContactEmail} onClick={() => requestVoucher(commission)}>
-                      Request Voucher
-                    </Btn>
-                    <Btn size="sm" onClick={() => updateStep(commission, "follow-up")}>
-                      Log Follow-up
-                    </Btn>
-                  </>
-                )}
-                {canAct && commission.canUpdateCommission && displayLabel !== "Paid" && (
-                  <Btn size="sm" variant="primary" onClick={() => updateStep(commission, "paid")}>
-                    Mark Paid
-                  </Btn>
-                )}
-                {displayLabel === "Paid" && (
-                  <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand">
-                    <I.check size={13} /> Paid · {fmtDate(commission.paidDate)}
-                  </span>
-                )}
+              ) : <CommissionRatePending commission={c} />
+            ) : <span title="Hidden — commission amounts are restricted for your role" className="text-subtle">•••••</span>}
+          </Td>
+          <Td className="text-muted-foreground">{c.policyRef ?? "—"}</Td>
+          <Td>
+            {canAct && c.canUpdateCommission ? (
+              <span onClick={(event) => event.stopPropagation()}>
+                <select aria-label={`Commission contact for ${c.clientName ?? c.orNumber ?? "commission"}`} className="h-8 max-w-[190px] rounded-md border border-border-strong bg-card px-2 text-[11.5px]" value={c.pacificCrossContactId ?? ""} onChange={(event) => assignContact(c, event.target.value)}>
+                  <option value="">Assign contact…</option>
+                  {c.pacificCrossContactId && !commissionContacts.some((contact) => contact.id === c.pacificCrossContactId) && <option value={c.pacificCrossContactId}>{c.pacificCrossContactName ?? "Inactive contact"} (inactive)</option>}
+                  {commissionContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}</option>)}
+                </select>
               </span>
-            </Td>
-          </Row>
-        );
-      }}
+            ) : <span className="text-muted-foreground">{c.pacificCrossContactName ?? "Not assigned"}</span>}
+          </Td>
+          <Td className="text-muted-foreground">{fmtDate(c.followUpDate)}</Td>
+          <Td><VoucherOriginal commission={c} /></Td>
+        </Row>
+      )}
     />
   );
 }
@@ -286,8 +276,8 @@ function VoucherOriginal({ commission }: { commission: CommissionTrackerRow }) {
   );
 }
 
-/** Each row keeps its reference draft and opening pointer until filing succeeds. */
-function VoucherFilingControl({ commission }: { commission: CommissionTrackerRow }) {
+/** Each row keeps its reference draft and opening pointer until filing succeeds; the caller renders the opener. */
+function VoucherFilingControl({ commission, renderTrigger }: { commission: CommissionTrackerRow; renderTrigger: (openFiling: () => void) => ReactNode }) {
   const router = useRouter();
   const overlays = useOverlays();
   const [open, setOpen] = useState(false);
@@ -295,15 +285,14 @@ function VoucherFilingControl({ commission }: { commission: CommissionTrackerRow
   const [expectedDocumentId, setExpectedDocumentId] = useState(commission.voucherDocumentId);
   const [saving, setSaving] = useState(false);
   const replacing = Boolean(commission.voucherDocumentId);
+  const openFiling = () => {
+    setExpectedDocumentId(commission.voucherDocumentId);
+    setOpen(true);
+  };
 
   return (
     <>
-      <Btn size="sm" onClick={() => {
-        setExpectedDocumentId(commission.voucherDocumentId);
-        setOpen(true);
-      }}>
-        {replacing ? "Replace voucher" : "File voucher"}
-      </Btn>
+      {renderTrigger(openFiling)}
       {open && (
         <Modal
           maxWidth={520}

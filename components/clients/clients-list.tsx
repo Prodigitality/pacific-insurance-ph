@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { I } from "@/components/hub/icons";
-import { Card, PageHead, StatStrip, StatusBadge } from "@/components/hub/primitives";
+import { Card, GlanceBand, StatusBadge } from "@/components/hub/primitives";
+import { ClientsHeader } from "@/components/hub/screens/group-accounts-list";
 import { ClientCell, Row, Table, Td, Th, useSort } from "@/components/hub/table";
 import type { Client } from "@/lib/repositories/clients";
 
@@ -58,19 +59,13 @@ export function ClientsList({
   const vip = clients.filter((c) => c.vipStatus).length;
   const prospects = clients.filter((c) => c.clientType === "Prospect").length;
 
-  const stats = [
-    { val: total, label: "Total clients" },
-    { val: prospects, label: "Prospects", color: "var(--blue)" },
-    { val: vip, label: "VIP", color: "var(--amber)" },
-  ];
-
   return (
-    <div>
-      <PageHead
-        icon={I.users}
-        title="Clients"
+    // Viewport work surface (DESIGN.md): header, figures and search stay put; only the rows scroll.
+    <div className="viewport-page flex h-full min-h-0 flex-col overflow-y-auto">
+      <ClientsHeader
+        view="individuals"
         sub={`${total} client${total === 1 ? "" : "s"} in the system`}
-        actions={
+        action={
           <Link
             href="/clients/new"
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-transparent bg-brand px-3.5 text-[13px] font-semibold text-on-brand transition-colors hover:bg-brand-hover"
@@ -80,10 +75,15 @@ export function ClientsList({
         }
       />
 
-      <StatStrip stats={stats} cols={3} className="mb-4" />
-
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border-soft px-4 py-[13px]">
+      <Card className="flex min-h-[280px] flex-1 flex-col overflow-hidden">
+        <GlanceBand
+          stats={[
+            { val: total, label: "Total clients" },
+            { val: prospects, label: "Prospects" },
+            { val: vip, label: "VIP" },
+          ]}
+        />
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border-soft px-4 py-[13px]">
           <div className="flex h-9 min-w-[200px] flex-1 items-center gap-2.5 rounded-md border border-border-strong bg-surface px-3 text-muted-foreground focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/20 sm:max-w-[320px]">
             <I.search size={16} />
             <input
@@ -109,7 +109,7 @@ export function ClientsList({
           </span>
         </div>
 
-        <Table stickyNameColumn={1}>
+        <Table stickyNameColumn={1} className="min-h-0 flex-1 overflow-auto overscroll-contain">
           <thead>
             <tr>
               <Th label="Client" k="fullName" sort={sort} toggle={toggle} />

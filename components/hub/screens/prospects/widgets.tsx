@@ -3,10 +3,10 @@
 import type { Client } from "@/lib/repositories/clients/client.entity";
 import { cn } from "@/lib/utils";
 import { isIndividualProposalProduct, isProposalAccepted, PRODUCT_COLORS, proposalChipLabel } from "../../lead-config";
-import { Avatar, Btn, Card, CardHead, Pill } from "../../primitives";
+import { Avatar, Btn, Pill } from "../../primitives";
 import { FollowPill } from "./badges";
 
-/* ---------- Board-view sub-cards ---------- */
+/* ---------- Lead follow-through panels (bodies; the Lead Lifecycle tab panel supplies the card) ---------- */
 
 export function ProposalTracking({
   leads,
@@ -22,13 +22,7 @@ export function ProposalTracking({
   const steps = ["Requested", "Received", "Sent", "Decision"];
   const rows = leads.filter((l) => l.leadStage === "Proposal");
   return (
-    <Card>
-      <CardHead
-        iconName="fileText"
-        title="Proposal tracking"
-        count={rows.length}
-        action={<span className="text-[12.5px] font-semibold text-brand-hover">within the Proposal stage</span>}
-      />
+    <>
       <div className="px-[18px] pb-1 pt-2.5 text-[11.5px] text-subtle">
         The proposal-artifact status for leads in the <b className="text-violet">Proposal</b> stage — not a
         separate pipeline.
@@ -84,7 +78,7 @@ export function ProposalTracking({
           );
         })}
       </div>
-    </Card>
+    </>
   );
 }
 
@@ -102,9 +96,8 @@ export function FollowUpQueue({
     .sort((a, b) => (a.nextFollowUpDate ?? "").localeCompare(b.nextFollowUpDate ?? ""))
     .slice(0, 6);
   return (
-    <Card>
-      <CardHead iconName="phone" title="Follow-up queue" count={rows.length} />
       <div>
+        {rows.length === 0 && <div className="px-[18px] py-3 text-[12.5px] text-subtle">No follow-ups scheduled.</div>}
         {rows.map((l) => (
           <button
             key={l.id}
@@ -125,7 +118,6 @@ export function FollowUpQueue({
           </button>
         ))}
       </div>
-    </Card>
   );
 }
 
@@ -139,9 +131,8 @@ export function ProductInterest({ leads }: { leads: Client[] }) {
     .map(([name, n]) => ({ name, pct: Math.round((n / Math.max(leads.length, 1)) * 100), color: PRODUCT_COLORS[name] ?? "var(--slate)" }))
     .sort((a, b) => b.pct - a.pct);
   return (
-    <Card>
-      <CardHead iconName="shield" title="Product interest" />
       <div className="px-[18px] pb-4 pt-3.5">
+        {rows.length === 0 && <p className="text-[12.5px] text-subtle">No leads yet.</p>}
         <div className="mb-4 flex h-3 overflow-hidden rounded-full">
           {rows.map((r) => (
             <div key={r.name} title={r.name} style={{ width: r.pct + "%", background: r.color }} />
@@ -160,6 +151,5 @@ export function ProductInterest({ leads }: { leads: Client[] }) {
           </div>
         ))}
       </div>
-    </Card>
   );
 }

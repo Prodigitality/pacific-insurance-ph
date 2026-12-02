@@ -2,64 +2,100 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { CalendarClock, CircleHelp, Clock, ClockAlert } from "lucide-react";
 
 import { setProposalStatusAction } from "@/app/(app)/prospects/actions";
 import type { Client } from "@/lib/repositories/clients/client.entity";
 import { cn } from "@/lib/utils";
 import { peso, pesoShort } from "@/lib/format";
 import { I } from "../../icons";
-import { LEAD_BOARD_STAGES, LEAD_STATUSES, PRODUCT_COLORS, proposalChipLabel, STAGE_META, STATUS_TONE } from "../../lead-config";
+import { followDays, LEAD_BOARD_STAGES, LEAD_STATUSES, PRODUCT_COLORS, proposalChipLabel, STAGE_META, STATUS_TONE } from "../../lead-config";
 import { useRecordNav } from "../../nav";
 import type { AdvanceLeadPreset } from "../../overlays/advance-lead";
 import { useOverlays } from "../../overlays/overlay-provider";
-import { Avatar, Card, CardHead } from "../../primitives";
-import { FollowPill, StatusChip } from "./badges";
-import { FollowUpQueue, ProductInterest, ProposalTracking } from "./widgets";
+import { Avatar } from "../../primitives";
+import { StatusChip } from "./badges";
 import type { LeadActivityRow } from "../prospects-live";
 
-/** The kanban Board view: status distribution, stage columns, and sub-cards. */
-export function BoardView({
-  leads,
-  filteredLeads,
-  statusCounts,
-  weightedTotal,
-  userNames,
-  activity,
-  onAdvance,
+/** Proposal micro-status shortcuts shared by the board's proposal chips and Proposal tracking. */
+export function useProposalActions() {
+  const router = useRouter();
+  const overlays = useOverlays();
+  const [, startTransition] = useTransition();
+  const mark = (l: Client, status: "Received" | "Sent") =>
+    startTransition(async () => {
+      const res = await setProposalStatusAction(l.id, status);
+      if (!res.ok) overlays.toast("Couldn’t update proposal", res.error);
+      else if (status === "Received") overlays.toast("Proposal received", `${l.fullName} — ready to send.`);
+      else overlays.toast("Proposal sent", `${l.fullName} — proposal marked Sent.`);
+      router.refresh();
+    });
+  return {
+    markReceived: (l: Client) => mark(l, "Received"),
+    markSent: (l: Client) => mark(l, "Sent"),
+    generate: (l: Client) => overlays.openPageModal("generate-proposal", { clientId: l.id, clientName: l.fullName }),
+  };
+}
+
+/** Status distribution as one bar; each segment names its status and count on hover or keyboard focus. */
+function StatusMeter({ total, statusCounts }: { total: number; statusCounts: Record<string, number> }) {
+  const shown = LEAD_STATUSES.filter((s) => statusCounts[s]);
+  return (
+    <ul aria-label="Status distribution" className="flex h-2.5 w-[200px] shrink-0 rounded-full bg-surface-3">
+      {shown.map((s, i) => (
+        <li
+          key={s}
+          tabIndex={0}
+          className={cn("group relative h-full outline-none first:rounded-l-full last:rounded-r-full focus-visible:ring-2 focus-visible:ring-brand/40", i < shown.length - 1 && "border-r-2 border-card")}
+          style={{ width: ((statusCounts[s] ?? 0) / Math.max(total, 1)) * 100 + "%", background: `var(--${STATUS_TONE[s]})` }}
+        >
+          <span className="sr-only">{s}: {statusCounts[s]}</span>
+          <span aria-hidden="true" className="pointer-events-none invisible absolute right-0 top-[calc(100%+8px)] z-20 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-[11.5px] font-[550] text-foreground opacity-0 shadow-pop transition-opacity group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100">
+            <span className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: `var(--${STATUS_TONE[s]})` }} />
+            {s} <b className="ml-1 font-[650] tabular-nums">{statusCounts[s]}</b>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Follow-up as icon + day count; the full wording is the tooltip and screen-reader text. */
+function FollowMark({ date }: { date: string | null }) {
+  const days = followDays(date);
+  const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+  const label =
+    days == null ? "No follow-up scheduled"
+    : days < 0 ? `Follow-up ${plural(-days)} overdue`
+    : days === 0 ? "Follow-up due today"
+    : `Follow-up in ${plural(days)}`;
+  const Icon = days == null ? CircleHelp : days < 0 ? ClockAlert : days === 0 ? Clock : CalendarClock;
+  const tone = days == null ? "text-faint" : days < 0 ? "text-red" : days === 0 ? "text-amber" : "text-muted-foreground";
+  return (
+    <span title={label} className={cn("relative inline-flex shrink-0 items-center gap-1 text-[11.5px] font-bold tabular-nums", tone)}>
+      <Icon size={13} aria-hidden="true" />
+      {days != null && <span aria-hidden="true">{Math.abs(days)}d</span>}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/** The kanban as the page's main surface: fills its container; each stage column scrolls on its own. */
+export function LeadBoard({
+  leads, filteredLeads, statusCounts, weightedTotal, userNames, onAdvance, onMarkReceived,
 }: {
   leads: Client[];
   filteredLeads: Client[];
   statusCounts: Record<string, number>;
   weightedTotal: number;
   userNames: Record<string, string>;
-  activity: LeadActivityRow[];
   onAdvance: (lead: Client, preset: AdvanceLeadPreset) => void;
+  onMarkReceived: (l: Client) => void;
 }) {
-  const router = useRouter();
   const overlays = useOverlays();
   const { openContact } = useRecordNav();
-  const [, startTransition] = useTransition();
-
-  const markProposalReceived = (l: Client) =>
-    startTransition(async () => {
-      const res = await setProposalStatusAction(l.id, "Received");
-      if (res.ok) overlays.toast("Proposal received", `${l.fullName} — ready to send.`);
-      else overlays.toast("Couldn’t update proposal", res.error);
-      router.refresh();
-    });
-
-  const markProposalSent = (l: Client) =>
-    startTransition(async () => {
-      const res = await setProposalStatusAction(l.id, "Sent");
-      if (res.ok) overlays.toast("Proposal sent", `${l.fullName} — proposal marked Sent.`);
-      else overlays.toast("Couldn’t update proposal", res.error);
-      router.refresh();
-    });
-
-  /* ---------- board ---------- */
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<string | null>(null);
-
   const onDrop = (stage: string) => {
     const lead = leads.find((l) => l.id === dragId);
     setDragId(null);
@@ -68,180 +104,127 @@ export function BoardView({
     onAdvance(lead, { stage, status: lead.leadStatus ?? "New", label: `Dragged to ${stage}` });
   };
 
-  const board = (
-    <>
-      {/* Status distribution */}
-      <Card className="mb-4">
-        <CardHead iconName="users" title="Status distribution" action={<span className="text-[12.5px] font-semibold text-brand-hover">how many did we reach · is discovery done</span>} />
-        <div className="px-[18px] pb-4 pt-3.5">
-          <div className="mb-3.5 flex h-3 overflow-hidden rounded-full border border-border-soft">
-            {LEAD_STATUSES.map((s) => {
-              const c = statusCounts[s] ?? 0;
-              if (!c) return null;
-              return (
-                <div
-                  key={s}
-                  title={`${s}: ${c}`}
-                  style={{ width: (c / leads.length) * 100 + "%", background: `var(--${STATUS_TONE[s]})` }}
-                />
-              );
-            })}
+  /** Folded stages stay on the board as slim strips: still drop targets, still able to add a lead. */
+  const [foldEmpty, setFoldEmpty] = useState(false);
+  const stageItems = (stage: string) => filteredLeads.filter((l) => l.leadStage === stage);
+  const emptyStages = LEAD_BOARD_STAGES.filter((s) => stageItems(s).length === 0);
+  const leadCard = (l: Client) => {
+    const agent = userNames[l.assignedUserId ?? ""] ?? null;
+    return (
+      <div key={l.id} draggable onDragStart={() => setDragId(l.id)} onClick={() => openContact(l.id, "prospects")} className="relative shrink-0 cursor-pointer overflow-hidden rounded-md border border-border bg-card shadow-xs transition-shadow hover:shadow-md">
+        <div className="px-2.5 pb-2 pt-2">
+          <div className="flex items-start gap-2">
+            <button type="button" onClick={(e) => { e.stopPropagation(); openContact(l.id, "prospects"); }} title={l.fullName} className="block min-w-0 flex-1 truncate rounded-[4px] text-left text-[13px] font-[650] leading-[1.35] tracking-[-0.01em] hover:text-brand-hover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/20">
+              {l.fullName}
+            </button>
+            <FollowMark date={l.nextFollowUpDate} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            {LEAD_STATUSES.map((s) => (
-              <span
-                key={s}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[11.5px] font-semibold text-muted-foreground"
-              >
-                <span className="size-2 rounded-full" style={{ background: `var(--${STATUS_TONE[s]})` }} />
-                {s}
-                <span className="tabular-nums text-subtle">{statusCounts[s] ?? 0}</span>
-              </span>
-            ))}
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11.5px] font-[550] text-muted-foreground">
+            <span className="size-2 shrink-0 rounded-full" style={{ background: PRODUCT_COLORS[l.productInterest ?? ""] ?? "var(--slate)" }} aria-hidden="true" />
+            <span className="truncate">{l.productInterest ?? "No product yet"}</span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <StatusChip status={l.leadStatus} />
+            {l.leadStage === "Proposal" && l.proposalStatus && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); if (l.proposalStatus === "Requested") onMarkReceived(l); }} title={l.proposalStatus === "Requested" ? "Click to mark received" : "Proposal " + proposalChipLabel(l.proposalStatus, l.proposalDecision)} className={cn("inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-px text-[11px] font-bold", l.proposalDecision === "Declined" ? "border-red-border bg-red-soft text-red" : "border-violet-border bg-violet-soft text-violet")}>
+                <I.clipboard size={11} /> Proposal · {proposalChipLabel(l.proposalStatus, l.proposalDecision)}
+              </button>
+            )}
           </div>
         </div>
-      </Card>
-
-      {/* Kanban */}
-      <Card className="mb-4 overflow-hidden">
-        <CardHead
-          iconName="grid"
-          title="Lead board"
-          count={filteredLeads.length}
-          action={
-            <span className="text-[12.5px] font-semibold text-brand-hover">
-              {filteredLeads.length} of {leads.length} · {peso(weightedTotal)} weighted
-            </span>
-          }
-        />
-        <div className="overflow-x-auto px-4 pb-4 pt-3.5">
-          {filteredLeads.length === 0 && (
-            <div className="mb-3 rounded-md border border-border-soft bg-surface-2 px-4 py-3 text-[12.5px] text-subtle">
-              No leads match these filters. Clear or adjust the filters to see more leads.
-            </div>
-          )}
-          <div className="grid min-w-[1080px] grid-cols-6 gap-3">
-            {LEAD_BOARD_STAGES.map((stage) => {
-              const items = filteredLeads.filter((l) => l.leadStage === stage);
-              const val = items.reduce((a, l) => a + (l.estPremium ?? 0), 0);
-              const meta = STAGE_META[stage];
-              return (
-                <div
-                  key={stage}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setOverCol(stage);
-                  }}
-                  onDrop={() => onDrop(stage)}
-                >
-                  <div className="mb-2 flex items-center gap-1.5 px-1">
-                    <span className="size-2 rounded-full" style={{ background: meta.color }} />
-                    <span className="text-[11.5px] font-bold">{stage}</span>
-                    <span className="tabular-nums text-[11px] font-bold text-subtle">{items.length}</span>
-                    <span className="ml-auto text-[11px] font-semibold text-faint">{val ? pesoShort(val) : ""}</span>
-                  </div>
-                  <div
-                    className={cn(
-                      "flex min-h-[90px] flex-col gap-2 rounded-lg",
-                      overCol === stage && dragId != null && "outline-dashed outline-2 outline-offset-2 outline-brand",
-                    )}
-                  >
-                    {items.map((l) => {
-                      const color = PRODUCT_COLORS[l.productInterest ?? ""] ?? "var(--slate)";
-                      return (
-                        <div
-                          key={l.id}
-                          draggable
-                          onDragStart={() => setDragId(l.id)}
-                          onClick={() => openContact(l.id, "prospects")}
-                          className="cursor-pointer rounded-md border border-border bg-card p-2.5 shadow-xs transition-all hover:-translate-y-px hover:shadow-md"
-                        >
-                          <div className="flex items-start justify-between gap-1.5">
-                            <span className="text-[12.5px] font-[650] leading-snug">{l.fullName}</span>
-                            <StatusChip status={l.leadStatus} />
-                          </div>
-                          <div className="mt-1 flex items-center gap-1.5 text-[11.5px] font-[550] text-muted-foreground">
-                            <span className="size-2 rounded-full" style={{ background: color }} />
-                            {l.productInterest ?? "—"}
-                          </div>
-                          {l.leadStage === "Proposal" && l.proposalStatus && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (l.proposalStatus === "Requested") markProposalReceived(l);
-                              }}
-                              title={l.proposalStatus === "Requested" ? "Click to mark received" : "Proposal " + proposalChipLabel(l.proposalStatus, l.proposalDecision)}
-                              className={cn(
-                                "mt-1.5 inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-px text-[11px] font-bold",
-                                l.proposalDecision === "Declined"
-                                  ? "border-red-border bg-red-soft text-red"
-                                  : "border-violet-border bg-violet-soft text-violet",
-                              )}
-                            >
-                              <I.clipboard size={11} /> Proposal · {proposalChipLabel(l.proposalStatus, l.proposalDecision)}
-                            </button>
-                          )}
-                          <div className="mt-2 flex items-center justify-between">
-                            <div className="flex items-center gap-1.5">
-                              <Avatar name={userNames[l.assignedUserId ?? ""] ?? "Unassigned"} size={20} />
-                              <span className="text-[11px] font-semibold text-muted-foreground">
-                                {(userNames[l.assignedUserId ?? ""] ?? "—").split(" ")[0]}
-                              </span>
-                            </div>
-                            <FollowPill date={l.nextFollowUpDate} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <button
-                      onClick={() => overlays.openPageModal("new-lead", { startingStage: stage })}
-                      className="rounded-md border border-dashed border-border-strong py-1.5 text-[11.5px] font-semibold text-subtle transition-colors hover:border-brand hover:text-brand"
-                    >
-                      <I.plus size={13} className="mr-1 inline -translate-y-px" /> Add lead
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </Card>
-
-      {/* Lower grid */}
-      <div className="grid grid-cols-12 gap-4 max-[1200px]:grid-cols-1">
-        <div className="col-span-8 flex flex-col gap-4 max-[1200px]:col-span-1">
-          <ProposalTracking
-            leads={leads}
-            onMarkReceived={markProposalReceived}
-            onMarkSent={markProposalSent}
-            onGenerate={(lead) =>
-              overlays.openPageModal("generate-proposal", { clientId: lead.id, clientName: lead.fullName })
-            }
-          />
-          <FollowUpQueue leads={leads} userNames={userNames} onOpen={(id) => openContact(id, "prospects")} />
-        </div>
-        <div className="col-span-4 flex flex-col gap-4 max-[1200px]:col-span-1">
-          <ProductInterest leads={leads} />
-          <Card>
-            <CardHead iconName="clock" title="Recent lead activity" />
-            <div className="py-1.5">
-              {activity.length === 0 && (
-                <div className="px-[18px] py-3 text-[12.5px] text-subtle">No lead activity yet.</div>
-              )}
-              {activity.map((a) => (
-                <div key={a.id} className="border-b border-border-soft px-[18px] py-2.5 last:border-0">
-                  <div className="text-[12.5px] leading-snug">
-                    {a.actorName && <b className="font-[650]">{a.actorName} </b>}
-                    {a.summary}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-subtle">{a.when}</div>
-                </div>
-              ))}
-            </div>
-          </Card>
+        <div className="flex items-center gap-2 border-t border-border-soft bg-surface-2 px-2.5 py-1.5" title={agent ? `Assigned to ${agent}` : "Unassigned"}>
+          <Avatar name={agent ?? "Unassigned"} size={20} />
+          <span className="min-w-0 truncate text-[11.5px] font-semibold">{agent && <span className="sr-only">Assigned to </span>}{agent ?? "Unassigned"}</span>
         </div>
       </div>
-    </>
+    );
+  };
+  const stageColumn = (stage: string) => {
+    const items = stageItems(stage);
+    const val = items.reduce((a, l) => a + (l.estPremium ?? 0), 0);
+    return (
+      <div key={stage} className="flex min-h-0 flex-col rounded-lg bg-surface-2" onDragOver={(e) => { e.preventDefault(); setOverCol(stage); }} onDrop={() => onDrop(stage)}>
+        <div className="flex shrink-0 items-center gap-1.5 px-2.5 pb-1.5 pt-2.5">
+          <span className="size-2 rounded-full" style={{ background: STAGE_META[stage].color }} />
+          <span className="text-[11.5px] font-bold">{stage}</span>
+          <span className="text-[11px] font-bold tabular-nums text-subtle">{items.length}</span>
+          <span className="ml-auto text-[11px] font-semibold tabular-nums text-faint">{val ? pesoShort(val) : ""}</span>
+        </div>
+        <div className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg px-2 pb-2", overCol === stage && dragId != null && "outline-dashed outline-2 -outline-offset-2 outline-brand")}>
+          {items.map(leadCard)}
+          <button onClick={() => overlays.openPageModal("new-lead", { startingStage: stage })} className="shrink-0 rounded-md border border-dashed border-border-strong py-1.5 text-[11.5px] font-semibold text-subtle transition-colors hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
+            <I.plus size={13} className="mr-1 inline -translate-y-px" /> Add lead
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <section aria-label="Lead board" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-border-soft px-4 py-2.5">
+        <h2 className="flex items-center gap-2 text-[14.5px] font-[650] tracking-[-0.01em]">
+          <I.grid size={16} className="text-muted-foreground" /> Lead board
+          <span className="text-[12.5px] font-semibold tabular-nums text-muted-foreground">{filteredLeads.length} of {leads.length} · {peso(weightedTotal)} weighted</span>
+        </h2>
+        <div className="ml-auto flex items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-muted-foreground">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!foldEmpty}
+              onClick={() => setFoldEmpty((v) => !v)}
+              className={cn("relative h-[18px] w-8 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/20", foldEmpty ? "bg-border-strong" : "bg-brand")}
+            >
+              <span className={cn("absolute top-[2px] size-[14px] rounded-full bg-card shadow-xs transition-[left]", foldEmpty ? "left-[2px]" : "left-[16px]")} />
+            </button>
+            Empty stages
+          </label>
+          <StatusMeter total={leads.length} statusCounts={statusCounts} />
+        </div>
+      </div>
+      {filteredLeads.length === 0 && (
+        <div className="mx-4 mt-3 shrink-0 rounded-md border border-border-soft bg-surface-2 px-4 py-2.5 text-[12.5px] text-subtle">
+          No leads match these filters. Clear or adjust the filters to see more leads.
+        </div>
+      )}
+      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden p-3">
+        <div className="flex h-full gap-3" style={{ minWidth: (LEAD_BOARD_STAGES.length - (foldEmpty ? emptyStages.length : 0)) * 182 }}>
+          {LEAD_BOARD_STAGES.map((stage) =>
+            foldEmpty && emptyStages.includes(stage) ? (
+              <div
+                key={stage}
+                className={cn("flex min-h-0 w-10 shrink-0 flex-col items-center gap-2 rounded-lg bg-surface-2 py-2.5", overCol === stage && dragId != null && "outline-dashed outline-2 -outline-offset-2 outline-brand")}
+                onDragOver={(e) => { e.preventDefault(); setOverCol(stage); }}
+                onDrop={() => onDrop(stage)}
+              >
+                <span className="size-2 shrink-0 rounded-full" style={{ background: STAGE_META[stage].color }} />
+                <span className="text-[11px] font-bold tabular-nums text-subtle">0</span>
+                <span className="min-h-0 overflow-hidden text-[11.5px] font-bold text-muted-foreground [writing-mode:vertical-rl]">{stage}</span>
+                <button type="button" onClick={() => overlays.openPageModal("new-lead", { startingStage: stage })} aria-label={`Add lead to ${stage}`} title={`Add lead to ${stage}`} className="mt-auto grid size-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-hover hover:text-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/20">
+                  <I.plus size={13} />
+                </button>
+              </div>
+            ) : (
+              <div key={stage} className="flex min-h-0 min-w-[170px] flex-1 flex-col [&>div]:flex-1">{stageColumn(stage)}</div>
+            ),
+          )}
+        </div>
+      </div>
+    </section>
   );
-  return board;
+}
+
+export function LeadActivityFeed({ activity }: { activity: LeadActivityRow[] }) {
+  if (activity.length === 0) return <p className="px-[18px] py-3 text-[12.5px] text-subtle">No lead activity yet.</p>;
+  return (
+    <ul>
+      {activity.map((a) => (
+        <li key={a.id} className="border-b border-border-soft px-[18px] py-2.5 last:border-0">
+          <div className="text-[12.5px] leading-snug">{a.actorName && <b className="font-[650]">{a.actorName} </b>}{a.summary}</div>
+          <div className="mt-0.5 text-[11px] text-subtle">{a.when}</div>
+        </li>
+      ))}
+    </ul>
+  );
 }

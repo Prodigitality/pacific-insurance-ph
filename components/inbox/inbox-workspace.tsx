@@ -34,6 +34,8 @@ export function InboxWorkspace({ data, showPane }: { data: InboxReviewData; show
   );
   const filters: (CorrespondenceState | "All")[] = data.canLink ? ["All", "Unassigned", "Linked", "Filed"] : ["All", "Linked", "Filed"];
   const selectedQuery = data.selected ? `&message=${encodeURIComponent(data.selected.id)}` : "";
+
+  const rowHref = (message: InboxListMessage) => withMailboxPane(`/inbox?page=${data.page}&message=${encodeURIComponent(message.id)}`, true);
   return <section aria-label="Inbox" className="flex min-h-0 flex-1 flex-col gap-3 max-[800px]:gap-2 [&>div:not(.grid)]:mb-0 [&>div:not(.grid)]:shrink-0">
     <InboxFreshness key={data.revision} revision={data.revision} selectedMessageId={data.selected?.id ?? null} page={data.page} />
     <MailboxPaneLayout showPane={showPane} controlsId="inbox-reading-pane" listLabel="Correspondence list" list={<>
@@ -56,22 +58,32 @@ export function InboxWorkspace({ data, showPane }: { data: InboxReviewData; show
           </div>
         </div>
         <div aria-label="Email list" role="region" tabIndex={0} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-              {visible.length === 0 ? <div className="p-6 text-[13px] leading-relaxed text-muted-foreground"><Inbox size={25} className="mb-3 text-subtle" aria-hidden="true" /><p className="font-semibold text-foreground">{data.messages.length ? "No matching correspondence" : data.page > 1 ? "No older correspondence" : "No correspondence available"}</p><p className="mt-1">{data.messages.length ? "Try another search or state filter, or browse another page." : data.page > 1 ? "You have reached the end of the available messages. Return to the previous page for newer correspondence." : data.canLink ? "Enable incoming mail in Settings and sync new correspondence. Only mail received after enablement is imported." : "An Admin must link relevant incoming mail to an authorized record before it appears here."}</p></div> : <ul className="[&>li:last-child>a]:border-b-0">{visible.map((message) => {
-                const state = correspondenceState(message);
-                const StateIcon = state === "Filed" ? FileCheck2 : state === "Linked" ? Link2 : Inbox;
-                return <li key={message.id}>
-                  <Link href={withMailboxPane(`/inbox?page=${data.page}&message=${encodeURIComponent(message.id)}`, true)} scroll={false} aria-current={message.id === data.selected?.id ? "page" : undefined} className="grid min-h-10 grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 border-b border-border-soft px-3 py-[5px] text-foreground no-underline hover:bg-hover aria-[current=page]:bg-brand-soft focus-visible:relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                    <span title={state} className={cn("flex items-center justify-center", state === "Unassigned" ? "text-amber" : state === "Filed" ? "text-green" : "text-muted-foreground")}><StateIcon size={14} aria-hidden="true" /><span className="sr-only">{state}</span></span>
-                    <span className="grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] items-baseline gap-1.5"><span className="truncate text-xs font-[650] text-foreground" title={message.fromAddress}>{message.fromName || message.fromAddress || "Sender not provided"}</span><span className="truncate text-xs font-medium text-muted-foreground">{message.subject || "(No subject)"}</span></span>
-                    <span className="flex items-center gap-[5px] text-subtle">
-                      {isPacificCrossNotice(message.fromAddress) && <span title={PACIFIC_CROSS_NOTICE_LABEL} className="inline-flex items-center text-blue"><Mail size={12} aria-hidden="true" /><span className="sr-only">{PACIFIC_CROSS_NOTICE_LABEL}</span></span>}
-                      {message.isAutoReply && <span title="Automatic reply" className="inline-flex items-center text-[10px] font-[650]">A<span className="sr-only">utomatic reply</span></span>}
-                      {message.attachmentCount > 0 && <span title={`${message.attachmentCount} attachments`} className="inline-flex items-center"><Paperclip size={12} aria-hidden="true" /><span className="sr-only">{message.attachmentCount} attachments</span></span>}
-                      <time dateTime={message.receivedAt} className="whitespace-nowrap text-[10px] tabular-nums">{receiptDay.format(new Date(message.receivedAt))}</time>
-                    </span>
-                  </Link>
-                </li>;
-              })}</ul>}
+              {visible.length === 0 ? <div className="p-6 text-[13px] leading-relaxed text-muted-foreground"><Inbox size={25} className="mb-3 text-subtle" aria-hidden="true" /><p className="font-semibold text-foreground">{data.messages.length ? "No matching correspondence" : data.page > 1 ? "No older correspondence" : "No correspondence available"}</p><p className="mt-1">{data.messages.length ? "Try another search or state filter, or browse another page." : data.page > 1 ? "You have reached the end of the available messages. Return to the previous page for newer correspondence." : data.canLink ? "Enable incoming mail in Settings and sync new correspondence. Only mail received after enablement is imported." : "An Admin must link relevant incoming mail to an authorized record before it appears here."}</p></div> : (
+                // Gmail-style rows: one line when the list is wide; below 560px of list width the
+                // subject and snippet drop under the sender. Unread (per staff member) is bold on white,
+                // read rows rest on the quiet tint at normal weight.
+                <ul className="@container [&>li:last-child>a]:border-b-0">{visible.map((message) => {
+                  const { unread } = message;
+                  const state = correspondenceState(message);
+                  const StateIcon = state === "Filed" ? FileCheck2 : state === "Linked" ? Link2 : Inbox;
+                  return <li key={message.id}>
+                    <Link href={rowHref(message)} scroll={false} aria-current={message.id === data.selected?.id ? "page" : undefined} className={cn("flex min-h-10 flex-wrap items-center gap-x-2.5 border-b border-border-soft px-3 py-[6px] text-[13px] text-foreground no-underline hover:bg-hover aria-[current=page]:!bg-brand-soft focus-visible:relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @max-[560px]:gap-y-0.5", !unread && "bg-surface-2")}>
+                      <span title={state} className={cn("flex shrink-0 items-center justify-center", state === "Unassigned" ? "text-amber" : state === "Filed" ? "text-green" : "text-muted-foreground")}><StateIcon size={14} aria-hidden="true" /><span className="sr-only">{state}</span></span>
+                      <span className={cn("shrink-0 truncate @min-[561px]:w-[150px] @max-[560px]:min-w-0 @max-[560px]:flex-1", unread ? "font-bold" : "font-normal text-foreground/85")} title={message.fromAddress}>{unread && <span className="sr-only">Unread, </span>}{message.fromName || message.fromAddress || "Sender not provided"}</span>
+                      <span className="min-w-0 flex-1 truncate @max-[560px]:order-last @max-[560px]:basis-full @max-[560px]:pl-6 @max-[560px]:text-[12.5px]">
+                        <span className={unread ? "font-bold" : "font-normal text-foreground/85"}>{message.subject || "(No subject)"}</span>
+                        {message.snippet && <span className="text-subtle"> – {message.snippet}</span>}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-[5px]">
+                        {isPacificCrossNotice(message.fromAddress) && <span title={PACIFIC_CROSS_NOTICE_LABEL} className="inline-flex items-center text-blue"><Mail size={12} aria-hidden="true" /><span className="sr-only">{PACIFIC_CROSS_NOTICE_LABEL}</span></span>}
+                        {message.isAutoReply && <span title="Automatic reply" className="inline-flex items-center text-[10px] font-[650]">A<span className="sr-only">utomatic reply</span></span>}
+                        {message.attachmentCount > 0 && <span title={`${message.attachmentCount} attachments`} className="inline-flex items-center text-subtle"><Paperclip size={12} aria-hidden="true" /><span className="sr-only">{message.attachmentCount} attachments</span></span>}
+                        <time dateTime={message.receivedAt} className={cn("whitespace-nowrap text-[11px] tabular-nums", unread ? "font-bold text-foreground" : "text-subtle")}>{receiptDay.format(new Date(message.receivedAt))}</time>
+                      </span>
+                    </Link>
+                  </li>;
+                })}</ul>
+              )}
         </div>
         {(data.page > 1 || data.mayHaveNextPage) && <nav aria-label="Correspondence pages" className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2.5 text-xs font-semibold">
           {data.page > 1 ? <Link href={withMailboxPane(`/inbox?page=${data.page - 1}${selectedQuery}`, showPane)} scroll={false} className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-brand-hover hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft size={13} aria-hidden="true" />Newer</Link> : <span />}

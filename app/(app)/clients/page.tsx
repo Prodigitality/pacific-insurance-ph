@@ -1,8 +1,5 @@
 import { ClientsList } from "@/components/clients/clients-list";
-import {
-  ClientsViewToggle,
-  GroupAccountsList,
-} from "@/components/hub/screens/group-accounts-list";
+import { GroupAccountsList } from "@/components/hub/screens/group-accounts-list";
 import { getAgentScope } from "@/lib/auth/agent-scope";
 import { getClientsRepository } from "@/lib/repositories/clients";
 import { getGroupsRepository } from "@/lib/repositories/groups";
@@ -53,15 +50,12 @@ export default async function ClientsPage({
   );
 
   return (
-    <div>
-      <ClientsViewToggle view="individuals" />
-      <ClientsList
-        clients={rows}
-        total={total}
-        archivedClients={archivedClients}
-        groupsByClient={groupsByClient}
-        policyProductsByClient={policyProductsByClient}
-      />
-    </div>
+    <ClientsList
+      clients={rows}
+      total={total}
+      archivedClients={archivedClients}
+      groupsByClient={groupsByClient}
+      policyProductsByClient={policyProductsByClient}
+    />
   );
 }
