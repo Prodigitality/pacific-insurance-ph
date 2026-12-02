@@ -106,6 +106,7 @@ function toMessage(row: MessageRow): InboxMessage {
     attachments: attachments(row.attachments),
     isAutoReply: row.is_auto_reply,
     authenticationResults: row.authentication_results,
+    unread: row.unread ?? false,
     targetKind: row.target_kind === null ? null : targetKind(row.target_kind),
     targetId: row.target_id,
     clientId: row.client_id,
@@ -212,6 +213,7 @@ export class SupabaseInboxRepository implements InboxRepository {
       p_input: {
         ...input,
         messages: input.messages.map((message) => ({ ...message, attachments: message.attachments.map((part) => ({ ...part })) })),
+        unreadChanges: input.unreadChanges.map(({ gmailMessageId, unread }) => ({ gmailMessageId, unread })),
       },
     });
     if (error) throw persistenceError("commitSync", error.code);
@@ -250,6 +252,18 @@ export class SupabaseInboxRepository implements InboxRepository {
     const { data, error } = await getSupabaseAdmin().rpc("list_gmail_inbox_messages", { p_actor_id: actorId, p_message_id: id }).maybeSingle();
     if (error) throw persistenceError("getVisible", error.code);
     return data ? toMessage(data) : null;
+  }
+
+  async markRead(messageId: string, actorId: string): Promise<string | null> {
+    const { data, error } = await getSupabaseAdmin().rpc("mark_gmail_inbox_message_read", { p_message_id: messageId, p_actor_id: actorId });
+    if (error) throw persistenceError("markRead", error.code);
+    return data ?? null;
+  }
+
+  async listUnreadUnknown(limit: number): Promise<string[]> {
+    const { data, error } = await getSupabaseAdmin().rpc("list_gmail_inbox_unread_unknown", { p_limit: limit });
+    if (error) throw persistenceError("listUnreadUnknown", error.code);
+    return data;
   }
 
   async listTargets(actorId: string): Promise<InboxTarget[]> {

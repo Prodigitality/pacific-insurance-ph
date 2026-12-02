@@ -25,11 +25,13 @@ function validateRequest(path: string, method: string, body: unknown): void {
   if (url.origin !== "https://gmail.googleapis.com" || !url.pathname.startsWith("/gmail/v1/users/me/") || relative.includes("%")) throw new GmailApiError(400, "gmail_disallowed_request");
   const message = /^messages\/[A-Za-z0-9_-]{1,256}$/.test(relative);
   const attachment = /^messages\/[A-Za-z0-9_-]{1,256}\/attachments\/[A-Za-z0-9_-]{1,512}$/.test(relative);
+  const modify = /^messages\/[A-Za-z0-9_-]{1,256}\/modify$/.test(relative);
   const allowedKeys = relative === "history" ? ["startHistoryId", "pageToken", "maxResults", "historyTypes"]
     : relative === "messages" ? ["q", "pageToken", "maxResults", "includeSpamTrash"]
       : message ? ["format"] : [];
   const keys = [...url.searchParams.keys()];
-  if (keys.some((key) => !allowedKeys.includes(key) || url.searchParams.getAll(key).length !== 1)) throw new GmailApiError(400, "gmail_disallowed_request");
+  // historyTypes alone repeats: new mail plus UNREAD label changes, nothing else.
+  if (keys.some((key) => !allowedKeys.includes(key) || (key !== "historyTypes" && url.searchParams.getAll(key).length !== 1))) throw new GmailApiError(400, "gmail_disallowed_request");
   const maxResults = url.searchParams.get("maxResults");
   if (maxResults !== null && (!/^\d{1,3}$/.test(maxResults) || Number(maxResults) < 1 || Number(maxResults) > 100)) throw new GmailApiError(400, "gmail_disallowed_request");
   if (method === "POST" && relative === "watch" && keys.length === 0) {
@@ -37,12 +39,22 @@ function validateRequest(path: string, method: string, body: unknown): void {
     if (Object.keys(watch).length !== 1 || typeof watch.topicName !== "string" || !/^projects\/[a-z][a-z0-9-]{4,61}[a-z0-9]\/topics\/[A-Za-z][A-Za-z0-9._~+%-]{2,254}$/.test(watch.topicName)) throw new GmailApiError(400, "gmail_disallowed_request");
     return;
   }
+  // The single permitted mutation: clearing UNREAD on one message, with exactly this body.
+  if (method === "POST" && modify && keys.length === 0) {
+    const change = gmailObject(body);
+    if (Object.keys(change).length !== 1 || !Array.isArray(change.removeLabelIds) || change.removeLabelIds.length !== 1 || change.removeLabelIds[0] !== "UNREAD") throw new GmailApiError(400, "gmail_disallowed_request");
+    return;
+  }
   if (method !== "GET" || body !== undefined || !(relative === "profile" || relative === "history" || relative === "messages" || message || attachment)) throw new GmailApiError(400, "gmail_disallowed_request");
-  if (relative === "history" && (!/^\d{1,40}$/.test(url.searchParams.get("startHistoryId") || "") || url.searchParams.get("historyTypes") !== "messageAdded")) throw new GmailApiError(400, "gmail_disallowed_request");
-  if (message && url.searchParams.get("format") !== "full") throw new GmailApiError(400, "gmail_disallowed_request");
+  if (relative === "history") {
+    const types = url.searchParams.getAll("historyTypes");
+    if (!/^\d{1,40}$/.test(url.searchParams.get("startHistoryId") || "") || types.length < 1 || types.length > 3 || new Set(types).size !== types.length
+      || types.some((type) => !["messageAdded", "labelAdded", "labelRemoved"].includes(type))) throw new GmailApiError(400, "gmail_disallowed_request");
+  }
+  if (message && !["full", "minimal"].includes(url.searchParams.get("format") || "")) throw new GmailApiError(400, "gmail_disallowed_request");
 }
 
-/** Read-only endpoints, plus watch registration; no arbitrary URL, redirect, or Gmail mutation. */
+/** Read-only endpoints, watch registration, and clearing one message's UNREAD label; no arbitrary URL, redirect, or other Gmail mutation. */
 export async function gmailRequest<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown; access?: { accessToken: string } } = {}): Promise<T> {
   const method = options.method || "GET";
   validateRequest(path, method, options.body);

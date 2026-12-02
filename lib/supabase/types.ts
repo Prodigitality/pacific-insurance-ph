@@ -26,6 +26,7 @@ export type Database = {
           scope_type: string
           summary: string
         }
+        ComputedFields: never
         Insert: {
           activity_type: string
           actor_id?: string | null
@@ -72,6 +73,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -128,6 +130,7 @@ export type Database = {
           person_name_snapshot: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           age_band: string
           application_id: string
@@ -192,6 +195,7 @@ export type Database = {
           updated_at: string
           weight_lbs: number | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           beneficiary_birthdate?: string | null
@@ -256,6 +260,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           applies_to?: string | null
@@ -346,6 +351,7 @@ export type Database = {
           weight_lbs: number | null
           wizard_state: Json | null
         }
+        ComputedFields: never
         Insert: {
           application_type?: string
           assigned_user_id?: string | null
@@ -490,6 +496,7 @@ export type Database = {
           record_id: string | null
           table_name: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -536,6 +543,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applies_to?: string | null
           claim_id: string
@@ -606,6 +614,7 @@ export type Database = {
           submission_mode: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_approved?: number | null
           amount_claimed?: number | null
@@ -718,6 +727,7 @@ export type Database = {
           updated_at: string
           vip_status: boolean
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           assigned_user_id?: string | null
@@ -809,6 +819,7 @@ export type Database = {
           rate_pct: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_type: string
           created_at?: string
@@ -863,6 +874,7 @@ export type Database = {
           voucher_reference: string | null
           voucher_status: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           client_id?: string | null
@@ -970,6 +982,7 @@ export type Database = {
           file_path_snapshot: string
           version_label_snapshot: string
         }
+        ComputedFields: never
         Insert: {
           communication_id: string
           created_at?: string
@@ -1026,6 +1039,7 @@ export type Database = {
           travel_request_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           channel?: string | null
@@ -1144,6 +1158,7 @@ export type Database = {
           relationship: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date_of_birth?: string | null
@@ -1205,6 +1220,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applies_to?: string | null
           created_at?: string
@@ -1276,6 +1292,7 @@ export type Database = {
           variant: string | null
           version_label: string
         }
+        ComputedFields: never
         Insert: {
           age_band?: string
           approval_status?: string
@@ -1366,6 +1383,7 @@ export type Database = {
           version: number
           visibility: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           application_requirement_id?: string | null
@@ -1526,6 +1544,7 @@ export type Database = {
           workflow_step_id: string | null
           workflow_template_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           channel?: string
@@ -1595,6 +1614,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contact_type?: string | null
           created_at?: string
@@ -1659,6 +1679,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           coverage_type?: string | null
@@ -1734,6 +1755,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           connected_at: string
           connected_by: string
@@ -1780,21 +1802,22 @@ export type Database = {
         Row: {
           actor_id: string
           after_state: Json | null
-          before_state: Json
+          before_state: NonNullable<Json>
           created_at: string
-          dispositions: Json
+          dispositions: NonNullable<Json>
           id: string
           message_id: string
           reason: string
           revision: string
           transaction_id: number
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           after_state?: Json | null
-          before_state: Json
+          before_state: NonNullable<Json>
           created_at?: string
-          dispositions: Json
+          dispositions: NonNullable<Json>
           id?: string
           message_id: string
           reason: string
@@ -1804,9 +1827,9 @@ export type Database = {
         Update: {
           actor_id?: string
           after_state?: Json | null
-          before_state?: Json
+          before_state?: NonNullable<Json>
           created_at?: string
-          dispositions?: Json
+          dispositions?: NonNullable<Json>
           id?: string
           message_id?: string
           reason?: string
@@ -1841,6 +1864,7 @@ export type Database = {
           requirement_id: string | null
           storage_path: string
         }
+        ComputedFields: never
         Insert: {
           document_id: string
           filed_at?: string
@@ -1887,7 +1911,7 @@ export type Database = {
       }
       gmail_inbox_messages: {
         Row: {
-          attachments: Json
+          attachments: NonNullable<Json>
           authentication_results: string | null
           body_text: string
           body_truncated: boolean
@@ -1895,7 +1919,7 @@ export type Database = {
           client_id: string | null
           communication_id: string | null
           created_at: string
-          filed_parts: Json
+          filed_parts: NonNullable<Json>
           from_address: string
           from_name: string
           gmail_message_id: string
@@ -1913,9 +1937,11 @@ export type Database = {
           target_id: string | null
           target_kind: string | null
           to_addresses: string[]
+          unread: boolean | null
         }
+        ComputedFields: never
         Insert: {
-          attachments: Json
+          attachments: NonNullable<Json>
           authentication_results?: string | null
           body_text: string
           body_truncated: boolean
@@ -1923,7 +1949,7 @@ export type Database = {
           client_id?: string | null
           communication_id?: string | null
           created_at?: string
-          filed_parts?: Json
+          filed_parts?: NonNullable<Json>
           from_address: string
           from_name: string
           gmail_message_id: string
@@ -1941,9 +1967,10 @@ export type Database = {
           target_id?: string | null
           target_kind?: string | null
           to_addresses?: string[]
+          unread?: boolean | null
         }
         Update: {
-          attachments?: Json
+          attachments?: NonNullable<Json>
           authentication_results?: string | null
           body_text?: string
           body_truncated?: boolean
@@ -1951,7 +1978,7 @@ export type Database = {
           client_id?: string | null
           communication_id?: string | null
           created_at?: string
-          filed_parts?: Json
+          filed_parts?: NonNullable<Json>
           from_address?: string
           from_name?: string
           gmail_message_id?: string
@@ -1969,6 +1996,7 @@ export type Database = {
           target_id?: string | null
           target_kind?: string | null
           to_addresses?: string[]
+          unread?: boolean | null
         }
         Relationships: [
           {
@@ -2002,6 +2030,7 @@ export type Database = {
           received_at: string
           subscription: string
         }
+        ComputedFields: never
         Insert: {
           email_address: string
           history_id: string
@@ -2040,6 +2069,7 @@ export type Database = {
           recovery_history_id: string | null
           watch_expires_at: string | null
         }
+        ComputedFields: never
         Insert: {
           enabled_at: string
           enabled_by: string
@@ -2106,6 +2136,7 @@ export type Database = {
           state_hash: string
           verifier_ciphertext: string
         }
+        ComputedFields: never
         Insert: {
           baseline_revision: number
           browser_binding_hash: string
@@ -2144,10 +2175,10 @@ export type Database = {
       }
       gmail_outbound_messages: {
         Row: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -2165,7 +2196,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -2183,11 +2214,12 @@ export type Database = {
           template_name: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          acceptance_metadata?: Json
+          acceptance_metadata?: NonNullable<Json>
           accepted_at?: string | null
           actor_id: string
-          attachments?: Json
+          attachments?: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -2205,7 +2237,7 @@ export type Database = {
           in_reply_to?: string | null
           message_references?: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status?: number | null
@@ -2224,10 +2256,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          acceptance_metadata?: Json
+          acceptance_metadata?: NonNullable<Json>
           accepted_at?: string | null
           actor_id?: string
-          attachments?: Json
+          attachments?: NonNullable<Json>
           body?: string
           client_id?: string
           communication_id?: string
@@ -2245,7 +2277,7 @@ export type Database = {
           in_reply_to?: string | null
           message_references?: string[]
           oauth_client_id?: string
-          origin?: Json
+          origin?: NonNullable<Json>
           payload_hash?: string
           prepared_by?: string
           provider_http_status?: number | null
@@ -2334,6 +2366,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           assigned_user_id?: string | null
@@ -2435,6 +2468,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           beneficiary_birth_date?: string | null
@@ -2526,6 +2560,7 @@ export type Database = {
           provider: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2554,6 +2589,7 @@ export type Database = {
           workflow_step_id: string | null
           workflow_template_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           channel: string
@@ -2605,6 +2641,7 @@ export type Database = {
           label: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_name: string
           account_number: string
@@ -2654,6 +2691,7 @@ export type Database = {
           travel_request_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           application_id?: string | null
@@ -2764,6 +2802,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           coverage_currency?: string | null
           coverage_description?: string | null
@@ -2830,6 +2869,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_user_id?: string | null
           client_id: string
@@ -2957,6 +2997,7 @@ export type Database = {
           trip_type: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           add_on_id?: string | null
           age_band?: string | null
@@ -3052,6 +3093,7 @@ export type Database = {
           updated_at: string
           version_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           effective_date?: string | null
@@ -3103,6 +3145,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string
@@ -3135,6 +3178,7 @@ export type Database = {
           entity: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           counter?: number
           entity: string
@@ -3161,6 +3205,7 @@ export type Database = {
           thank_you_activity_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           converted_client_id?: string | null
           created_at?: string
@@ -3228,6 +3273,7 @@ export type Database = {
           updated_at: string
           vendor_contact_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action_type?: string | null
           activity_date?: string | null
@@ -3310,6 +3356,7 @@ export type Database = {
           trigger_type: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           default_action?: string | null
@@ -3345,7 +3392,7 @@ export type Database = {
           edited_subject: string | null
           external_contact_id: string | null
           id: string
-          merge_context: Json
+          merge_context: NonNullable<Json>
           outbound_message_id: string | null
           recipient_email: string | null
           renewal_id: string
@@ -3354,7 +3401,9 @@ export type Database = {
           subject: string
           task_id: string
           updated_at: string
+          gmail_outbound_renewal_due: boolean | null
         }
+        ComputedFields: "gmail_outbound_renewal_due"
         Insert: {
           body: string
           communication_id?: string | null
@@ -3365,7 +3414,7 @@ export type Database = {
           edited_subject?: string | null
           external_contact_id?: string | null
           id?: string
-          merge_context: Json
+          merge_context: NonNullable<Json>
           outbound_message_id?: string | null
           recipient_email?: string | null
           renewal_id: string
@@ -3385,7 +3434,7 @@ export type Database = {
           edited_subject?: string | null
           external_contact_id?: string | null
           id?: string
-          merge_context?: Json
+          merge_context?: NonNullable<Json>
           outbound_message_id?: string | null
           recipient_email?: string | null
           renewal_id?: string
@@ -3454,6 +3503,7 @@ export type Database = {
           template_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -3516,6 +3566,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -3583,6 +3634,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applies_to?: string | null
           created_at?: string
@@ -3630,6 +3682,7 @@ export type Database = {
           updated_at: string
           workflow_template_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -3676,6 +3729,7 @@ export type Database = {
           part_id: string
           storage_path: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3724,6 +3778,7 @@ export type Database = {
           storage_path: string
           target_kind: string
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           client_id: string
@@ -3781,6 +3836,7 @@ export type Database = {
           travel_requirement_id: string | null
           upload_path: string | null
         }
+        ComputedFields: never
         Insert: {
           application_requirement_id?: string | null
           attached_at?: string
@@ -3876,6 +3932,7 @@ export type Database = {
           travel_request_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           assigned_user_id?: string | null
@@ -3979,6 +4036,7 @@ export type Database = {
           slot: string
           travel_request_id: string
         }
+        ComputedFields: never
         Insert: {
           client_level: boolean
           file_name_snapshot: string
@@ -4037,6 +4095,7 @@ export type Database = {
           travel_request_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applies_to?: string | null
           created_at?: string
@@ -4115,6 +4174,7 @@ export type Database = {
           traveler_count: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applicant_is_traveler?: boolean
           assigned_user_id?: string | null
@@ -4248,6 +4308,7 @@ export type Database = {
           travel_request_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           beneficiary_birthdate?: string | null
           beneficiary_contact?: string | null
@@ -4318,6 +4379,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           activated_at?: string | null
           created_at?: string
@@ -4374,6 +4436,7 @@ export type Database = {
           updated_at: string
           workflow_template_id: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           assigned_user_id?: string | null
@@ -4481,6 +4544,7 @@ export type Database = {
           updated_at: string
           workflow_template_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           default_assigned_role?: string | null
@@ -4527,6 +4591,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -4561,27 +4626,11 @@ export type Database = {
           version_name: string | null
           version_source_key: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
-      complete_renewal: {
-        Args: {
-          p_actor_id: string
-          p_expected_updated_at: string
-          p_new_expiry_date: string
-          p_renewal_id: string
-        }
-        Returns: string
-      }
-      lapse_renewal: {
-        Args: {
-          p_actor_id: string
-          p_expected_updated_at: string
-          p_renewal_id: string
-        }
-        Returns: string
-      }
       add_application_medical_questionnaire: {
         Args: {
           p_actor_id: string
@@ -4660,10 +4709,10 @@ export type Database = {
       apply_gmail_outbound_email_effects: {
         Args: { p_id: string }
         Returns: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -4681,7 +4730,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -4832,6 +4881,15 @@ export type Database = {
         }
       }
       commit_gmail_inbox_sync: { Args: { p_input: Json }; Returns: undefined }
+      complete_renewal: {
+        Args: {
+          p_actor_id: string
+          p_expected_updated_at: string
+          p_new_expiry_date: string
+          p_renewal_id: string
+        }
+        Returns: string
+      }
       consume_gmail_oauth_attempt: {
         Args: {
           p_actor_id: string
@@ -4915,10 +4973,10 @@ export type Database = {
       fail_prepared_gmail_outbound_email: {
         Args: { p_actor_id: string; p_error_code: string; p_id: string }
         Returns: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -4936,7 +4994,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -4976,10 +5034,10 @@ export type Database = {
       finish_gmail_outbound_email: {
         Args: { p_dispatch_token: string; p_id: string; p_result: Json }
         Returns: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -4997,7 +5055,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -5040,10 +5098,10 @@ export type Database = {
       get_gmail_outbound_email: {
         Args: { p_actor_id: string; p_id: string }
         Returns: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -5061,7 +5119,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -5140,10 +5198,10 @@ export type Database = {
       gmail_inbox_correction_outbound: {
         Args: { p_message_id: string }
         Returns: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -5161,7 +5219,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -5191,7 +5249,7 @@ export type Database = {
         Returns: Json
       }
       gmail_inbox_correction_requirements: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           client_id: string
           kind: string
@@ -5230,7 +5288,7 @@ export type Database = {
         Returns: string
       }
       gmail_inbox_record_targets: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           client_id: string
           id: string
@@ -5253,7 +5311,10 @@ export type Database = {
       }
       gmail_outbound_renewal_due: {
         Args: {
-          p_draft: Database["public"]["Tables"]["renewal_email_drafts"]["Row"]
+          p_draft: Omit<
+            Database["public"]["Tables"]["renewal_email_drafts"]["Row"],
+            Database["public"]["Tables"]["renewal_email_drafts"]["ComputedFields"]
+          >
         }
         Returns: boolean
       }
@@ -5279,6 +5340,14 @@ export type Database = {
       invalidate_application_medical_review: {
         Args: { p_application_id: string }
         Returns: undefined
+      }
+      lapse_renewal: {
+        Args: {
+          p_actor_id: string
+          p_expected_updated_at: string
+          p_renewal_id: string
+        }
+        Returns: string
       }
       link_gmail_inbox_message: {
         Args: {
@@ -5321,7 +5390,7 @@ export type Database = {
       list_gmail_inbox_messages: {
         Args: { p_actor_id: string; p_message_id?: string; p_offset?: number }
         Returns: {
-          attachments: Json
+          attachments: NonNullable<Json>
           authentication_results: string | null
           body_text: string
           body_truncated: boolean
@@ -5329,7 +5398,7 @@ export type Database = {
           client_id: string | null
           communication_id: string | null
           created_at: string
-          filed_parts: Json
+          filed_parts: NonNullable<Json>
           from_address: string
           from_name: string
           gmail_message_id: string
@@ -5347,6 +5416,7 @@ export type Database = {
           target_id: string | null
           target_kind: string | null
           to_addresses: string[]
+          unread: boolean | null
         }[]
         SetofOptions: {
           from: "*"
@@ -5366,6 +5436,10 @@ export type Database = {
           status: string
         }[]
       }
+      list_gmail_inbox_unread_unknown: {
+        Args: { p_limit: number }
+        Returns: string[]
+      }
       list_gmail_outbound_email: {
         Args: {
           p_actor_id: string
@@ -5373,10 +5447,10 @@ export type Database = {
           p_reply_to_message_id?: string
         }
         Returns: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -5394,7 +5468,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -5445,14 +5519,18 @@ export type Database = {
         Args: { p_client_id: string; p_kind: string; p_target_id: string }
         Returns: boolean
       }
+      mark_gmail_inbox_message_read: {
+        Args: { p_actor_id: string; p_message_id: string }
+        Returns: string
+      }
       next_reference: { Args: { prefix: string }; Returns: string }
       prepare_gmail_outbound_email: {
         Args: { p_actor_id: string; p_input: Json }
         Returns: {
-          acceptance_metadata: Json
+          acceptance_metadata: NonNullable<Json>
           accepted_at: string | null
           actor_id: string
-          attachments: Json
+          attachments: NonNullable<Json>
           body: string
           client_id: string
           communication_id: string
@@ -5470,7 +5548,7 @@ export type Database = {
           in_reply_to: string | null
           message_references: string[]
           oauth_client_id: string
-          origin: Json
+          origin: NonNullable<Json>
           payload_hash: string
           prepared_by: string
           provider_http_status: number | null
@@ -5559,7 +5637,7 @@ export type Database = {
         Returns: string
       }
       requirement_attachment_targets: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           client_id: string
           kind: string
@@ -5593,7 +5671,7 @@ export type Database = {
         }[]
       }
       sync_policy_renewals: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           outcome: string
           policy_id: string
@@ -5606,8 +5684,14 @@ export type Database = {
       }
       travel_reference_source_eligible: {
         Args: {
-          p_message: Database["public"]["Tables"]["gmail_inbox_messages"]["Row"]
-          p_travel: Database["public"]["Tables"]["travel_requests"]["Row"]
+          p_message: Omit<
+            Database["public"]["Tables"]["gmail_inbox_messages"]["Row"],
+            Database["public"]["Tables"]["gmail_inbox_messages"]["ComputedFields"]
+          >
+          p_travel: Omit<
+            Database["public"]["Tables"]["travel_requests"]["Row"],
+            Database["public"]["Tables"]["travel_requests"]["ComputedFields"]
+          >
         }
         Returns: boolean
       }
@@ -5643,7 +5727,7 @@ export type Database = {
           edited_subject: string | null
           external_contact_id: string | null
           id: string
-          merge_context: Json
+          merge_context: NonNullable<Json>
           outbound_message_id: string | null
           recipient_email: string | null
           renewal_id: string

@@ -11,7 +11,7 @@ import type { GmailConnectionStatus } from "./types";
 import { getGmailConfig, gmailConfigurationProblem } from "./config";
 import { decryptToken, encryptToken } from "./token-crypto";
 import { checkGmailRefresh, exchangeGmailCode, selectRefreshToken } from "./oauth";
-import { GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE, GmailAuthorizationError, classifyGoogleError } from "./policy";
+import { GMAIL_MODIFY_SCOPE, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE, GmailAuthorizationError, classifyGoogleError } from "./policy";
 
 /** Always authorizes the actual CRM user, independent of the persona preview. */
 export async function requireGmailAdmin() {
@@ -45,6 +45,7 @@ export async function getGmailConnectionStatus(): Promise<GmailConnectionStatus 
       lastCheckedAt: connection?.lastCheckedAt ?? null,
       canManage, setupProblem, loadProblem: null,
       readAuthorized: connection?.grantedScopes.includes(GMAIL_READ_SCOPE) ?? false,
+      readStatusAuthorized: connection?.grantedScopes.includes(GMAIL_MODIFY_SCOPE) ?? false,
       sendAuthorized: connection?.status === "connected" && connection.grantedScopes.includes(GMAIL_SEND_SCOPE),
       inbox, inboxSetupProblem, inboxLoadProblem,
     };
@@ -52,7 +53,7 @@ export async function getGmailConnectionStatus(): Promise<GmailConnectionStatus 
     return {
       status: null, mailboxEmail: null, lastCheckedAt: null, canManage, setupProblem,
       loadProblem: "Mailbox status could not be loaded. Check database availability and the Gmail migration.",
-      readAuthorized: false, sendAuthorized: false, inbox: null, inboxSetupProblem, inboxLoadProblem: null,
+      readAuthorized: false, readStatusAuthorized: false, sendAuthorized: false, inbox: null, inboxSetupProblem, inboxLoadProblem: null,
     };
   }
 }

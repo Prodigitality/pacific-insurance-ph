@@ -20,7 +20,7 @@ function message(id: string, received = boundary) {
   return { id, threadId: "thread1", internalDate: String(received), labelIds: ["INBOX"], payload: { partId: "", mimeType: "text/plain", headers: [{ name: "From", value: "client@example.test" }], body: { data: Buffer.from(`Evidence ${id}`).toString("base64url"), size: Buffer.byteLength(`Evidence ${id}`) } } };
 }
 
-type Commit = { leaseToken: string; messages: IncomingMessage[]; historyId: string; pageToken: string | null; recoveryHistoryId: string | null; complete: boolean };
+type Commit = { leaseToken: string; messages: IncomingMessage[]; historyId: string; pageToken: string | null; recoveryHistoryId: string | null; complete: boolean; unreadChanges: { gmailMessageId: string; unread: boolean }[] };
 // Behavioral persistence model: enforces the lease and non-advancing cursor; rows survive restarts.
 function memoryStore(start: InboxSyncState | null = initialState()) {
   let state = start;
@@ -52,6 +52,7 @@ function memoryStore(start: InboxSyncState | null = initialState()) {
       if (state?.leaseToken === token) { state.leaseToken = null; state.lastError = code; }
     }),
     updateWatch: vi.fn(async (_subject: string, expiry: string) => { if (state) state.watchExpiresAt = expiry; }),
+    listUnreadUnknown: vi.fn(async (): Promise<string[]> => []),
   };
   mocks.repository.mockReturnValue(repository);
   return { repository, rows, commits, state: () => state, setBusy: () => { busy = true; } };
@@ -118,6 +119,43 @@ describe("bounded durable Gmail ingestion", () => {
     expect([...store.rows.keys()]).toEqual(["a"]);
     expect(store.commits.slice(0, -1).every((entry) => entry.historyId === "90071992547409931234" && !entry.complete)).toBe(true);
     expect(store.state()?.historyId).toBe("90071992547409931299");
+  });
+
+  it("imports Gmail's UNREAD label and applies later read/unread changes made in Gmail", async () => {
+    const store = memoryStore();
+    provider((url) => {
+      if (url.pathname.endsWith("/history")) {
+        expect(url.searchParams.getAll("historyTypes")).toEqual(["messageAdded", "labelAdded", "labelRemoved"]);
+        return Response.json({ historyId: "90071992547409931299", history: [
+          { messagesAdded: [{ message: { id: "a" } }] },
+          { labelsRemoved: [{ message: { id: "old" }, labelIds: ["UNREAD"] }] },
+          { labelsAdded: [{ message: { id: "old" }, labelIds: ["UNREAD"] }, { message: { id: "starred" }, labelIds: ["STARRED"] }] },
+          { labelsRemoved: [{ message: { id: "other" }, labelIds: ["UNREAD", "INBOX"] }] },
+        ] });
+      }
+      if (url.pathname.endsWith("/a")) return Response.json({ ...message("a"), labelIds: ["INBOX", "UNREAD"] });
+      throw new Error("unexpected_request");
+    });
+    await syncGmailInbox();
+    expect(store.rows.get("a")?.unread).toBe(true);
+    // The latest observation per message wins; non-UNREAD label events are ignored.
+    expect(store.commits.flatMap((entry) => entry.unreadChanges)).toEqual([
+      { gmailMessageId: "old", unread: true },
+      { gmailMessageId: "other", unread: false },
+    ]);
+  });
+
+  it("backfills unknown read state on completion and treats mail deleted in Gmail as read", async () => {
+    const store = memoryStore();
+    store.repository.listUnreadUnknown.mockResolvedValue(["older", "deleted"]);
+    provider((url) => {
+      if (url.pathname.endsWith("/history")) return Response.json({ historyId: "90071992547409931299", history: [] });
+      if (url.pathname.endsWith("/older")) { expect(url.searchParams.get("format")).toBe("minimal"); return Response.json({ id: "older", labelIds: ["INBOX", "UNREAD"] }); }
+      if (url.pathname.endsWith("/deleted")) return new Response("", { status: 404 });
+      throw new Error("unexpected_request");
+    });
+    expect(await syncGmailInbox()).toMatchObject({ complete: true });
+    expect(store.commits.at(-1)).toMatchObject({ complete: true, unreadChanges: [{ gmailMessageId: "older", unread: true }, { gmailMessageId: "deleted", unread: false }] });
   });
 
   it("reconciles new mail when watch registration fails without replacing the saved history boundary", async () => {
@@ -248,12 +286,25 @@ describe("Gmail HTTP security boundary", () => {
     expect(mocks.access).not.toHaveBeenCalled();
   });
 
-  it("rejects all message mutation POSTs and unexpected watch body fields", async () => {
+  it("rejects every mutation POST except clearing UNREAD on one message, and unexpected watch body fields", async () => {
     const fetcher = provider(() => { throw new Error("must_not_fetch"); });
     await expect(gmailRequest("messages/send", { method: "POST", body: { raw: "synthetic" } })).rejects.toThrow("gmail_disallowed_request");
     await expect(gmailRequest("messages/a/modify", { method: "POST", body: { addLabelIds: ["STARRED"] } })).rejects.toThrow("gmail_disallowed_request");
+    await expect(gmailRequest("messages/a/modify", { method: "POST", body: { removeLabelIds: ["INBOX"] } })).rejects.toThrow("gmail_disallowed_request");
+    await expect(gmailRequest("messages/a/modify", { method: "POST", body: { removeLabelIds: ["UNREAD"], addLabelIds: ["TRASH"] } })).rejects.toThrow("gmail_disallowed_request");
+    await expect(gmailRequest("messages/a/trash", { method: "POST", body: {} })).rejects.toThrow("gmail_disallowed_request");
     await expect(gmailRequest("watch", { method: "POST", body: { topicName: "projects/pacific-insurane-ph/topics/pacific-gmail-inbox", labelIds: ["INBOX"] } })).rejects.toThrow("gmail_disallowed_request");
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("allows clearing UNREAD with the exact body only", async () => {
+    const fetcher = provider((url, init) => {
+      expect(url.pathname).toBe("/gmail/v1/users/me/messages/a/modify");
+      expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ removeLabelIds: ["UNREAD"] }) });
+      return Response.json({ id: "a" });
+    });
+    await gmailRequest("messages/a/modify", { method: "POST", body: { removeLabelIds: ["UNREAD"] }, access });
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it("forces redirect rejection, no-store and timeout, and sanitizes provider errors", async () => {

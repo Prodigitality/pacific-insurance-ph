@@ -35,6 +35,8 @@ export interface IncomingMessage {
   attachments: InboxAttachment[];
   isAutoReply: boolean;
   authenticationResults: string | null;
+  /** Gmail's UNREAD label (shared mailbox state). Rows imported before read sync read as false until backfilled. */
+  unread: boolean;
 }
 
 export interface InboxMessage extends IncomingMessage {
@@ -82,6 +84,13 @@ export interface CommitInboxSyncInput {
   pageToken: string | null;
   recoveryHistoryId: string | null;
   complete: boolean;
+  /** Gmail UNREAD label observations applied with this checkpoint; the last one per message wins. */
+  unreadChanges: InboxUnreadChange[];
+}
+
+export interface InboxUnreadChange {
+  gmailMessageId: string;
+  unread: boolean;
 }
 
 export interface InboxNotificationInput {

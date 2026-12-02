@@ -9,6 +9,8 @@ export interface GmailConnectionStatus {
   setupProblem: string | null;
   loadProblem: string | null;
   readAuthorized: boolean;
+  /** Stored gmail.modify grant: opening mail in the CRM can clear Gmail's UNREAD label. */
+  readStatusAuthorized: boolean;
   /** Recorded connected state + stored send grant; not proof of current provider health. */
   sendAuthorized: boolean;
   inbox: { enabled: boolean; lastSyncedAt: string | null; watchExpiresAt: string | null; lastError: string | null; pending: boolean } | null;

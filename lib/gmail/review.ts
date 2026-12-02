@@ -1,5 +1,6 @@
 import "server-only";
 
+import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { toAppRole } from "@/lib/auth/permissions";
 import { getApplicationRequirementsRepository } from "@/lib/repositories/application-requirements";
@@ -9,6 +10,7 @@ import { getUsersRepository } from "@/lib/repositories/users";
 import { getInboxRepository } from "@/lib/repositories/inbox";
 import type { FilingPurpose, InboxMessage, InboxTarget, InboxTargetKind } from "@/lib/repositories/inbox/inbox.entity";
 import { suggestInboxTargets, type MatchSuggestion } from "./matching";
+import { markGmailMessageRead } from "./read-status";
 
 export class InboxReviewError extends Error {
   constructor(message: string, public readonly status: number = 400) { super(message); this.name = "InboxReviewError"; }
@@ -67,8 +69,8 @@ export async function getInboxRequirements(message: InboxMessage): Promise<Inbox
   }
 }
 
-/** The list never serializes full text or provider headers for unopened messages. */
-export type InboxListMessage = Pick<InboxMessage, "id" | "subject" | "fromAddress" | "fromName" | "receivedAt" | "isAutoReply" | "targetId" | "filedParts"> & { attachmentCount: number };
+/** The list never serializes full text or provider headers for unopened messages; `snippet` is a 200-character one-line preview. `unread` mirrors Gmail's shared UNREAD label. */
+export type InboxListMessage = Pick<InboxMessage, "id" | "subject" | "fromAddress" | "fromName" | "receivedAt" | "isAutoReply" | "targetId" | "filedParts"> & { attachmentCount: number; snippet: string; unread: boolean };
 
 export interface InboxReviewData {
   revision: string;
@@ -98,12 +100,20 @@ export async function getInboxReviewData(actorId: string, selectedId?: string, p
   // but cannot silently become the baseline without appearing in the rendered list.
   const revision = await repository.getVisibleRevision(actor.id);
   const rows = await repository.listVisible(actor.id, (page - 1) * 100);
-  const messages = rows.map(({ id, subject, fromAddress, fromName, receivedAt, isAutoReply, targetId, filedParts, attachments }) => ({
-    id, subject, fromAddress, fromName, receivedAt, isAutoReply, targetId, filedParts, attachmentCount: attachments.length,
-  }));
   // Only an explicit selection opens a message; direct deep links cross the same SQL boundary
-  // independently of the current page. Ordinary mailbox entry shows the list without a reader.
+  // independently of the current page. Opening it marks it read in the CRM for everyone and,
+  // after the response, clears Gmail's UNREAD label (two-way read status; shared mailbox).
   const selected = selectedId ? await getScopedInboxMessage(selectedId, actor.id) : null;
+  if (selected && await repository.markRead(selected.id, actor.id)) {
+    // Best effort: without the read-status grant or if Gmail is unreachable, Gmail keeps its label and
+    // the Gmail settings card shows the reconnect prompt. Opening the message never fails because of it.
+    after(() => markGmailMessageRead(selected).catch(() => undefined));
+  }
+  const messages = rows.map(({ id, subject, fromAddress, fromName, receivedAt, isAutoReply, targetId, filedParts, attachments, bodyText, unread }) => ({
+    id, subject, fromAddress, fromName, receivedAt, isAutoReply, targetId, filedParts, attachmentCount: attachments.length,
+    snippet: bodyText.replace(/\s+/g, " ").trim().slice(0, 200),
+    unread: unread && id !== selected?.id,
+  }));
   const targets = await repository.listTargets(actor.id);
   const linkedTarget = selected?.targetId ? targets.find((target) => target.kind === selected.targetKind && target.id === selected.targetId) ?? null : null;
   const linkedBy = selected?.linkedBy ? await getUsersRepository().findById(selected.linkedBy) : null;

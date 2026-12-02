@@ -3,7 +3,7 @@ import "server-only";
 import { getGmailRepository } from "@/lib/repositories/gmail";
 import { getGmailConfig } from "./config";
 import { checkGmailRefresh } from "./oauth";
-import { classifyGoogleError, GmailAuthorizationError, requireReadScope, requireSendScope } from "./policy";
+import { classifyGoogleError, GmailAuthorizationError, requireModifyScope, requireReadScope, requireSendScope } from "./policy";
 import { decryptToken, encryptToken } from "./token-crypto";
 
 export interface GmailAccess {
@@ -12,10 +12,11 @@ export interface GmailAccess {
   oauthClientId: string;
 }
 
-type GmailCapability = "read" | "send";
+type GmailCapability = "read" | "send" | "modify";
 
 function requireCapability(capability: GmailCapability, scopes: string[]): void {
   if (capability === "send") requireSendScope(scopes);
+  else if (capability === "modify") requireModifyScope(scopes);
   else requireReadScope(scopes);
 }
 
@@ -69,4 +70,9 @@ export function getGmailReadAccess(): Promise<GmailAccess> {
 /** Sending alone never requires the read grant. */
 export function getGmailSendAccess(): Promise<GmailAccess> {
   return getGmailAccess("send");
+}
+
+/** Only for clearing Gmail's UNREAD label; api.ts allows no other mutation. */
+export function getGmailModifyAccess(): Promise<GmailAccess> {
+  return getGmailAccess("modify");
 }

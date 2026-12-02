@@ -5,6 +5,8 @@ const WORKSPACE_DOMAIN = "pacificinsuranceph.com";
 const EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email";
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 export const GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+/** Requested only so reading in the CRM can remove Gmail's UNREAD label; every other mutation stays blocked in api.ts. */
+export const GMAIL_MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
 
 /** Never attach provider errors, request configuration, or token payloads to this error. */
 export class GmailAuthorizationError extends Error {
@@ -24,6 +26,7 @@ function safeMessage(code: string): string {
     case "token_encryption_error": return "The stored Gmail credential could not be opened. Check the encryption configuration.";
     case "missing_scope": return "Gmail authorization is missing a required permission. Reconnect the approved mailbox.";
     case "read_permission_required": return "Reconnect Gmail and approve read permission before enabling incoming email.";
+    case "read_status_permission_required": return "Reconnect Gmail and approve the read-status permission so opening mail in the CRM marks it read in Gmail.";
     case "unexpected_scope": return "Gmail authorization includes permissions outside this connection. Use only the requested permissions.";
     case "refresh_token_missing": return "Google did not provide offline authorization. Reconnect the approved mailbox.";
     case "nonce_mismatch": return "Gmail authorization could not be matched to this connection attempt. Please restart.";
@@ -113,6 +116,11 @@ export function requireReadScope(scopes: string[]): void {
   if (!scopes.includes(GMAIL_READ_SCOPE)) throw new GmailAuthorizationError("read_permission_required", false);
 }
 
+/** Read-status sync is optional: without it the CRM still tracks read state but cannot clear Gmail's UNREAD label. */
+export function requireModifyScope(scopes: string[]): void {
+  if (!scopes.includes(GMAIL_MODIFY_SCOPE)) throw new GmailAuthorizationError("read_status_permission_required", false);
+}
+
 /** Google may return the OIDC email alias instead of its canonical OAuth scope. */
 export function validateGrantedScopes(scopes: string[]): string[] {
   const canonical = [...new Set(scopes.map((scope) => scope === "email" ? EMAIL_SCOPE : scope))];
@@ -120,7 +128,7 @@ export function validateGrantedScopes(scopes: string[]): string[] {
   if (!canonical.includes("openid") || !canonical.includes(EMAIL_SCOPE)) {
     throw new GmailAuthorizationError("missing_scope", true);
   }
-  if (canonical.some((scope) => !["openid", EMAIL_SCOPE, GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE].includes(scope))) {
+  if (canonical.some((scope) => !["openid", EMAIL_SCOPE, GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE, GMAIL_MODIFY_SCOPE].includes(scope))) {
     throw new GmailAuthorizationError("unexpected_scope", true);
   }
   return canonical;

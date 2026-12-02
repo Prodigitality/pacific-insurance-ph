@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { getInboxRepository } from "@/lib/repositories/inbox";
-import type { InboxSyncState, IncomingMessage } from "@/lib/repositories/inbox/inbox.entity";
+import type { InboxSyncState, InboxUnreadChange, IncomingMessage } from "@/lib/repositories/inbox/inbox.entity";
 import { getGmailReadAccess, type GmailAccess } from "./access";
 import { GmailApiError, gmailRequest, GMAIL_REQUEST_TIMEOUT_MS } from "./api";
 import { getGmailInboxConfig } from "./inbox-config";
@@ -10,6 +10,8 @@ import { decodeGmailBase64, gmailObject, gmailParts, parseGmailMessage } from ".
 import { GmailAuthorizationError } from "./policy";
 
 const SYNC_BUDGET_MS = 45_000;
+/** Older rows whose read state is unknown, observed per completed sync until none remain. */
+const UNREAD_BACKFILL_LIMIT = 25;
 const AUTHORIZATION_ERROR_CODES: Readonly<Record<string, true>> = {
   invalid_client: true, not_connected: true, stale_connection: true, provider_unavailable: true,
   token_encryption_error: true, missing_scope: true, read_permission_required: true, unexpected_scope: true,
@@ -93,13 +95,30 @@ export async function renewGmailInboxWatch(): Promise<void> {
   await repository.updateWatch(access.googleSubject, await registerWatch(access));
 }
 
-function pageIds(page: Record<string, unknown>, recovery: boolean): string[] {
+/** Candidate new-message ids, plus UNREAD label changes in history order (the last per message wins). */
+function pageIds(page: Record<string, unknown>, recovery: boolean): { ids: string[]; unreadChanges: InboxUnreadChange[] } {
   const ids = new Set<string>();
-  const add = (value: unknown) => {
+  const unread = new Map<string, boolean>();
+  const messageId = (value: unknown): string => {
     const message = gmailObject(value);
     if (typeof message.id !== "string" || !/^[A-Za-z0-9_-]{1,256}$/.test(message.id)) throw new Error("gmail_invalid_message_id");
-    ids.add(message.id);
+    return message.id;
+  };
+  const add = (value: unknown) => {
+    ids.add(messageId(value));
     if (ids.size > 1_000) throw new Error("gmail_page_limits_exceeded");
+  };
+  const labelEvents = (events: unknown, value: boolean) => {
+    if (events === undefined) return;
+    if (!Array.isArray(events)) throw new Error("gmail_invalid_page");
+    for (const entry of events as unknown[]) {
+      const event = gmailObject(entry);
+      if (!Array.isArray(event.labelIds) || !event.labelIds.includes("UNREAD")) continue;
+      const id = messageId(event.message);
+      unread.delete(id);
+      unread.set(id, value);
+      if (unread.size > 1_000) throw new Error("gmail_page_limits_exceeded");
+    }
   };
   if (recovery) {
     if (page.messages !== undefined && !Array.isArray(page.messages)) throw new Error("gmail_invalid_page");
@@ -111,9 +130,11 @@ function pageIds(page: Record<string, unknown>, recovery: boolean): string[] {
       if (history.messagesAdded !== undefined && !Array.isArray(history.messagesAdded)) throw new Error("gmail_invalid_page");
       // Generic history.messages includes deletions/label events, not necessarily new mail.
       for (const added of (history.messagesAdded || []) as unknown[]) add(gmailObject(added).message);
+      labelEvents(history.labelsAdded, true);
+      labelEvents(history.labelsRemoved, false);
     }
   }
-  return [...ids];
+  return { ids: [...ids], unreadChanges: [...unread].map(([gmailMessageId, value]) => ({ gmailMessageId, unread: value })) };
 }
 
 class SyncBudgetReached extends Error {}
@@ -130,8 +151,8 @@ export async function syncGmailInbox(options: { renewWatch?: boolean } = {}): Pr
   let processed = 0;
   let recoveryHistoryId = state.recoveryHistoryId;
   let page: PageCheckpoint;
-  const commit = async (messages: IncomingMessage[], checkpoint: PageCheckpoint | null, complete: boolean, historyId = state.historyId) => {
-    await repository.commitSync({ leaseToken, messages, historyId, pageToken: checkpoint ? encodeCheckpoint(checkpoint) : null, recoveryHistoryId: complete ? null : recoveryHistoryId, complete });
+  const commit = async (messages: IncomingMessage[], checkpoint: PageCheckpoint | null, complete: boolean, historyId = state.historyId, unreadChanges: InboxUnreadChange[] = []) => {
+    await repository.commitSync({ leaseToken, messages, historyId, pageToken: checkpoint ? encodeCheckpoint(checkpoint) : null, recoveryHistoryId: complete ? null : recoveryHistoryId, complete, unreadChanges });
   };
   try {
     // claimSync verifies the cached DB identity/read grant before any token refresh.
@@ -165,7 +186,8 @@ export async function syncGmailInbox(options: { renewWatch?: boolean } = {}): Pr
           query.set("includeSpamTrash", "true");
         } else {
           query.set("startHistoryId", decimal(state.historyId));
-          query.set("historyTypes", "messageAdded");
+          // New mail plus UNREAD label changes made in Gmail (two-way read status).
+          for (const type of ["messageAdded", "labelAdded", "labelRemoved"]) query.append("historyTypes", type);
         }
         let response: Record<string, unknown>;
         try { response = await request(`${recoveryHistoryId ? "messages" : "history"}?${query}`); }
@@ -178,8 +200,10 @@ export async function syncGmailInbox(options: { renewWatch?: boolean } = {}): Pr
           await commit([], page, false);
           continue;
         }
-        page = { version: 1, fetchToken: page.fetchToken, ids: pageIds(response, recoveryHistoryId !== null), nextToken: providerToken(response.nextPageToken), historyId: recoveryHistoryId || decimal(response.historyId) };
-        await commit([], page, false);
+        const listed = pageIds(response, recoveryHistoryId !== null);
+        page = { version: 1, fetchToken: page.fetchToken, ids: listed.ids, nextToken: providerToken(response.nextPageToken), historyId: recoveryHistoryId || decimal(response.historyId) };
+        // Label changes are idempotent and commit atomically with the checkpoint, so replay is safe.
+        await commit([], page, false, state.historyId, listed.unreadChanges);
       }
       const id = page.ids?.[0];
       if (id) {
@@ -221,7 +245,20 @@ export async function syncGmailInbox(options: { renewWatch?: boolean } = {}): Pr
         await commit([], page, false);
         continue;
       }
-      await commit([], null, true, decimal(page.historyId));
+      // Rows imported before read sync existed: observe Gmail's current UNREAD label, bounded by the budget.
+      const backfill: InboxUnreadChange[] = [];
+      for (const gmailMessageId of await repository.listUnreadUnknown(UNREAD_BACKFILL_LIMIT)) {
+        if (Date.now() + GMAIL_REQUEST_TIMEOUT_MS + 2_000 > deadline) break;
+        try {
+          const minimal = await request(`messages/${gmailMessageId}?format=minimal`);
+          backfill.push({ gmailMessageId, unread: Array.isArray(minimal.labelIds) && minimal.labelIds.includes("UNREAD") });
+        } catch (error) {
+          // Deleted in Gmail: nothing left to mark unread, and it must not be fetched again.
+          if (error instanceof GmailApiError && error.status === 404) backfill.push({ gmailMessageId, unread: false });
+          else throw error;
+        }
+      }
+      await commit([], null, true, decimal(page.historyId), backfill);
       return { processed, complete: true, busy: false, ...watchResult };
     }
     await repository.releaseSync(leaseToken, null);

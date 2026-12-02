@@ -178,5 +178,6 @@ export function parseGmailMessage(value: unknown): IncomingMessage | null {
     receivedAt: new Date(received).toISOString(), attachments,
     isAutoReply: Boolean(header.get("auto-submitted") && !/^no(?:\s|;|$)/i.test(header.get("auto-submitted")!)) || /^(?:bulk|junk|list)$/i.test(header.get("precedence") || ""),
     authenticationResults: header.get("authentication-results") || null,
+    unread: Array.isArray(message.labelIds) && message.labelIds.includes("UNREAD"),
   };
 }

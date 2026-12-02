@@ -24,6 +24,10 @@ export interface InboxRepository {
   getVisibleRevision(actorId: string): Promise<string>;
   listVisible(actorId: string, offset?: number): Promise<InboxMessage[]>;
   getVisible(id: string, actorId: string): Promise<InboxMessage | null>;
+  /** Marks the message read in the CRM for everyone; returns its Gmail id when it was unread (or unknown), else null. */
+  markRead(messageId: string, actorId: string): Promise<string | null>;
+  /** Gmail ids of rows whose read state has never been observed, newest first. */
+  listUnreadUnknown(limit: number): Promise<string[]>;
   listTargets(actorId: string): Promise<InboxTarget[]>;
   linkMessage(messageId: string, target: { kind: InboxTargetKind; id: string }, actorId: string): Promise<string>;
   getThreadTarget(googleSubject: string, gmailThreadId: string): Promise<InboxTarget | null>;

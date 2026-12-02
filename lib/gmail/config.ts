@@ -1,5 +1,5 @@
 import "server-only";
-import { GMAIL_READ_SCOPE } from "./policy";
+import { GMAIL_MODIFY_SCOPE, GMAIL_READ_SCOPE } from "./policy";
 
 export const GMAIL_CALLBACK_PATH = "/api/integrations/gmail/callback";
 export const GMAIL_BROWSER_COOKIE = "gmail_oauth_browser";
@@ -8,6 +8,7 @@ export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/userinfo.email",
   "https://www.googleapis.com/auth/gmail.send",
   GMAIL_READ_SCOPE,
+  GMAIL_MODIFY_SCOPE,
 ];
 
 export interface GmailConfig {

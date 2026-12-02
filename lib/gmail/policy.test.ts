@@ -4,6 +4,7 @@ import {
   classifyGoogleError,
   GmailAuthorizationError,
   requireSendScope,
+  requireModifyScope,
   requireReadScope,
   sha256,
   validateGrantedScopes,
@@ -100,8 +101,15 @@ describe("actual token grants", () => {
     expectFailure(() => validateGrantedScopes(partial), "missing_scope");
   });
 
-  it.each(["https://www.googleapis.com/auth/gmail.modify", "https://mail.google.com/", "profile"])("rejects an unrequested broader grant %s", (extra) => {
+  it.each(["https://mail.google.com/", "profile"])("rejects an unrequested broader grant %s", (extra) => {
     expectFailure(() => validateGrantedScopes([...scopes, extra]), "unexpected_scope");
+  });
+
+  it("accepts the read-status (gmail.modify) grant and only it unlocks clearing UNREAD", () => {
+    const modify = "https://www.googleapis.com/auth/gmail.modify";
+    expect(validateGrantedScopes([...scopes, modify])).toEqual([...scopes, modify]);
+    expectFailure(() => requireModifyScope(scopes), "read_status_permission_required", false);
+    expect(requireModifyScope([...scopes, modify])).toBeUndefined();
   });
 
   it("accepts read capability without invalidating existing send-only authorization", () => {
