@@ -431,7 +431,7 @@ Eman drove the app himself through the dashboard, tasks, leads and applications.
 |L2|`Send Renewal Notice`:<br/>• Attach the renewal notice by upload or by linking it from an Inbox email.<br/>• Autofill the recipient from the client record.<br/>• Show a hint when the client has no email.|Send-renewal-notice modal; Inbox attachment-link pattern (`../docs/web/modals.md`)|
 |L3|✅ 2026-12-02 Redesign the Inbox. `IL`|`/inbox`|
 |L4|Load the unified Medical Plan Application Form (Regular + Overage; one form now covers Select and Blue Royale) as new library versions. Match by product, variant and age band, and update `carrier-library-manifest.json`. Keep one active form per product and age band (`matchCarrierForm`, §7).<br/>**Old per-product forms are deleted (2026-11-25).** Rows referenced by a sent communication can't be deleted (`communication_library_documents` FK is `ON DELETE RESTRICT`, `0023`), so archive those. Deleting a row sets `carrier_form_library_id`/`source_library_document_id` to null on past applications (`0025`).<br/>This covers H2c's application-form half; brochures and the spreadsheet step (DH6) stay with H2c.|`scripts/load-carrier-library.mjs`, `document_library`|
-|L5|Replace the 2022 CCAF with the 2025 version.|Library row from `0039`|
+|L5|✅ 2026-12-02 Replace the 2022 CCAF with the 2025 version. The library actually held an undated 2024 save (identical wording and layout), now Inactive. The 2025 file is filed under TravelSafe **and** Select, Blue Royale, FlexiShield and BC Flexi, so medical renewal emails can attach it. Loaded with `scripts/load-carrier-library.mjs --only=ccaf` (new manifest field `replacesObjects`); no migration.|Library row from `0039`|
 |L6|Make the six-stage application's Requirements screen consistent with the other applications' requirements page. **First confirm with Eman** which surface he means (wizard Step 4 or the workflow's Requirements step) and which page is the reference.|`application-requirements.tsx`|
 |L7|After `Create & request documents`, the wizard closes and the six-step Application workflow opens at "Step 1 of 6 · Requirements", which looks like the wizard restarting. Add a transition screen first (e.g. "You are now in the Requirements Request process" + `Begin`).|`wizard/new-application.tsx`, `workflow-shell.tsx`|
 |L8|✅ 2026-12-02 When the wizard opens through `Convert to Application` from Product Selected, its step rail looks inactive. Show progress, e.g. a segmented outline around each step number. `IL`|Wizard step rail|
@@ -562,5 +562,5 @@ pending** (owner). No migration; the next local number stays `0076`.
 - TypeScript passed; lint on the 19 changed files passed after `c14c988` fixed a render-time ref
   write; 4 targeted test files passed **56/56**. Full-repo lint not rerun; the known
   `components/inbox/correction-control.tsx:167` error stands.
-- Still open in Phase L: L1 (multi-To/CC; needs migration, live Gmail test and decisions), L4/L5
-  (hosted carrier-library load). L3/L8/L14 (Impeccable Live) were done 2026-12-02. Browser scenarios are in `TESTING.md`.
+- Still open in Phase L: L1 (multi-To/CC; needs migration, live Gmail test and decisions), L4
+  (hosted carrier-library load). L3/L8/L14 (Impeccable Live) and L5 were done 2026-12-02. Browser scenarios are in `TESTING.md`.

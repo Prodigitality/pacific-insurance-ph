@@ -124,26 +124,75 @@
     },
     {
       "key": "ccaf",
-      "path": "other_documents_and_travel/MattxAugust - Other Documents and Travel/CCAF (Credit Card Authorization Form).pdf",
-      "originalFileName": "CCAF-Credit-Card-Authorization-Form.pdf",
+      "path": "credit_card_authorization/CCAF (Credit Card Authorization Form) 2025.pdf",
+      "originalFileName": "CCAF-Credit-Card-Authorization-Form-2025.pdf",
       "rows": [
         {
           "productVersion": "travelSafe",
           "documentName": "Credit Card Authorization Form",
           "documentType": "Authorization Form",
-          "versionLabel": "Undated",
+          "versionLabel": "2025",
           "variant": null,
           "ageBand": "All Ages",
           "effectiveDate": null,
           "expiryDate": null,
-          "distributionNotes": "Client-sendable. Client completes and returns to authorize card payment for premium setup.",
-          "extraNotes": null
+          "distributionNotes": "Client-sendable. Client completes and returns to authorize card payment of the premium.",
+          "extraNotes": "Received from Eman 2026-11-20 (Nov 20 walkthrough, L5)."
+        },
+        {
+          "productVersion": "select",
+          "documentName": "Credit Card Authorization Form",
+          "documentType": "Authorization Form",
+          "versionLabel": "2025",
+          "variant": null,
+          "ageBand": "All Ages",
+          "effectiveDate": null,
+          "expiryDate": null,
+          "distributionNotes": "Client-sendable. Client completes and returns to authorize card payment of the premium, including renewals.",
+          "extraNotes": "Received from Eman 2026-11-20 (Nov 20 walkthrough, L5)."
+        },
+        {
+          "productVersion": "blueRoyale",
+          "documentName": "Credit Card Authorization Form",
+          "documentType": "Authorization Form",
+          "versionLabel": "2025",
+          "variant": null,
+          "ageBand": "All Ages",
+          "effectiveDate": null,
+          "expiryDate": null,
+          "distributionNotes": "Client-sendable. Client completes and returns to authorize card payment of the premium, including renewals.",
+          "extraNotes": "Received from Eman 2026-11-20 (Nov 20 walkthrough, L5)."
+        },
+        {
+          "productVersion": "flexiShield",
+          "documentName": "Credit Card Authorization Form",
+          "documentType": "Authorization Form",
+          "versionLabel": "2025",
+          "variant": null,
+          "ageBand": "All Ages",
+          "effectiveDate": null,
+          "expiryDate": null,
+          "distributionNotes": "Client-sendable. Client completes and returns to authorize card payment of the premium, including renewals.",
+          "extraNotes": "Received from Eman 2026-11-20 (Nov 20 walkthrough, L5)."
+        },
+        {
+          "productVersion": "bcFlexi",
+          "documentName": "Credit Card Authorization Form",
+          "documentType": "Authorization Form",
+          "versionLabel": "2025",
+          "variant": null,
+          "ageBand": "All Ages",
+          "effectiveDate": null,
+          "expiryDate": null,
+          "distributionNotes": "Client-sendable. Client completes and returns to authorize card payment of the premium, including renewals.",
+          "extraNotes": "Received from Eman 2026-11-20 (Nov 20 walkthrough, L5)."
         }
       ],
       "supersedes": [],
       "alsoDeliveredAs": [],
-      "md5": "5a1cd4df798c9cef19a86916890aea68",
-      "bytes": 235606,
+      "replacesObjects": ["library/5a1cd4df-798c-9cef-19a8-6916890aea68.pdf"],
+      "md5": "87cc528303ab4984b0e7f49dbb116281",
+      "bytes": 190776,
       "mimeType": "application/pdf"
     },
     {
@@ -1189,6 +1238,14 @@
     {
       "path": "BC_FLEXI_Requirements/PROPOSAL INFORMATION SHEET_Revised_2018 (1) (1) (1)_1.doc",
       "reason": "Header reads 'FOR INTERNAL USE ONLY (to be filled out by Pacific Cross Sales Personnel)'. Checklist question C3 (who completes it) is unanswered; loading it as a BC Flexi application form would put it one click from a client email. Hold until answered."
+    },
+    {
+      "path": "other_documents_and_travel/MattxAugust - Other Documents and Travel/CCAF (Credit Card Authorization Form).pdf",
+      "reason": "Undated CCAF loaded 2026-09-21. Replaced by the 2025 edition Eman sent 2026-11-20 (L5); its library row is demoted to Inactive, not deleted."
+    },
+    {
+      "path": "renewals/credit-card-authorization-formpcii2022-11-november-01.pdf",
+      "reason": "2022 CCAF linked from a renewal email. Outdated per Eman (Nov 20); the 2025 edition is loaded instead."
     }
   ]
 }
