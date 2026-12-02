@@ -8,6 +8,79 @@ The new instructions are based on the current implementation and the recorded ve
 [Development Alignment](docs/development-alignment.md). They are not a claim that every scenario
 was rerun while updating this document.
 
+## November 29: L3 email-body spacing — fifth Live refinement
+
+Accepted comfortable reading: 1.6 line-height, 90ch maximum measure. The MIME parser intentionally
+retains the preferred plain-text body, including blank lines; rendering every source newline at
+1.8 line-height exaggerated those gaps. `formatInboxBodyText` now collapses runs of empty/spacer-only
+lines to one blank line for display only. Stored text, MIME ingestion and Gmail originals are unchanged.
+
+- TypeScript, changed-file ESLint and four `lib/gmail/body-display.test.ts` tests passed.
+- Tests cover repeated spacers, CRLF, paragraph boundaries, quoted indentation and inline whitespace.
+- Synthetic rendering at 646px and 364px confirmed 21.6px line-height, no excess blank lines or
+  horizontal overflow, and preserved indented values. Mobile screenshot inspected.
+- Accepted styles are permanent Tailwind classes; no preview wrappers or scoped styles remain.
+- Live session exited: injected script removed and session-owned helper/dev server stopped.
+
+## November 29: L3 centered evidence status — fourth Live refinement
+
+Accepted variant 3 with 12px spacing: a centered, read-only status trail replaces the tab-like
+three-cell strip. Removed its explanatory subtext; current/recorded state semantics are unchanged.
+
+- TypeScript and file-scoped ESLint passed after removing all preview CSS and wrappers.
+- Synthetic Unassigned, Email linked and Attachments filed states rendered with the actual detail
+  component and app CSS: all centered, no tab/button semantics, no removed hint copy and no
+  horizontal overflow at 646px or 364px. Narrow layouts wrap; light/dark screenshots inspected.
+- The detector flagged only the existing 21px message subject outside the selected strip.
+
+## November 29: L3 fixed-height mailbox — third Live refinement
+
+Accepted the joined-pane layout, then narrowed the desktop list by 50px:
+`minmax(240px, calc(40% - 50px))` with the remainder used by the reading pane.
+Removed the Correspondence evidence / Inbox / description masthead. Inbox/Sent tabs remain,
+with the Admin-only Mailbox & sync settings link at the top-right.
+
+- Only Inbox opts into the full-height shell. Its list and reading pane scroll independently;
+  the list toolbar and pagination stay fixed. Narrow screens stack the two bounded panes.
+- TypeScript and ESLint passed for AppShell, InboxWorkspace and the Inbox route.
+- Synthetic render of the actual shell, route, workspace and message detail: at 1280px and
+  390px neither document nor main overflowed; both panes scrolled independently, settings stayed
+  visible, and there was no horizontal overflow. The desktop list measured 347.6px in a 994px
+  split region (40% minus 50px). An ordinary non-Inbox page retained its scrolling main.
+- Synthetic layout QA replaced action controls and the app chrome's content, not the tested shell
+  geometry. It is not authentication, linking, filing or reply acceptance.
+- Scroll regions are positioned to contain off-screen screen-reader labels; those labels no
+  longer enlarge the main scroll area. Preview scaffolding was removed.
+
+## November 29: L3 compact Inbox rows — second Live refinement
+
+Accepted variant 2 with 40px rows and sender emphasis: sender and subject share one line;
+Unassigned / Linked / Filed use leftmost icons with accessible labels and hover titles.
+The accepted toolbar, search/filter predicates, message links and pagination remain unchanged.
+The list's explanatory permission footer was also removed in a separately accepted Live change;
+server-side access rules are unchanged.
+
+- TypeScript and file-scoped ESLint passed after removing the preview scaffolding.
+- Synthetic Unassigned, Linked and Filed rows at 1280px and 390px: each measured 40px,
+  sender/subject stayed inline, and the list had no horizontal overflow. Mobile light/dark
+  screenshots inspected; real correspondence was not used for QA.
+- Detector advisories: existing 27px heading; intentional 10px compact date/automatic-reply metadata.
+- Full L3 redesign and hydrated interaction acceptance remain pending.
+
+## November 29: L3 Inbox toolbar — first Live refinement
+
+Accepted variant 2: segmented state filters without counts, a short Search field, and compact
+`Page N` / `100 / page` labels. Search remains limited to the loaded page; page size is still
+fixed at 100. Authorization and pagination behaviour are unchanged. This completes only the
+selected toolbar refinement, not the full L3 Inbox redesign or L8/L14.
+
+- TypeScript and file-scoped ESLint passed after acceptance cleanup.
+- Synthetic rendering of the actual Inbox component with application CSS: no toolbar overflow at
+  1280px or 390px; mobile light/dark screenshots inspected. No real messages were used for QA.
+- Impeccable detector reported only the existing off-ramp 27px page heading (outside this selection).
+- Preview wrappers/styles and Live injection removed; session-owned helper and dev server stopped.
+- Still to check: hydrated search/filter interaction, pagination and the remaining Inbox surfaces.
+
 ## November 26: Phase L wave four (L2/L9/L17)
 
 Implemented, integrated and pushed (`69c90aa`); **browser acceptance is pending** (owner to run).
@@ -203,7 +276,7 @@ an actual browser upload/replacement through the new Documents entry point was n
 
 Prerequisites: schema through `0059`, a connected `admin@pacificinsuranceph.com` with the send
 grant (Settings shows the recorded grant; **Check connection** verifies it live), and real Admin,
-Staff and Agent sessions. **Only ever address QA mail to admin@pacificinsuranceph.com**; check the
+Staff and Agent sessions. **Only ever address QA mail to <admin@pacificinsuranceph.com>**; check the
 final To in the review before pressing Send. Use a clearly labeled QA client and, for carrier
 steps, a QA external contact with that same address (never the real Pacific Cross contacts).
 
@@ -231,7 +304,7 @@ tests (transport against a local HTTP simulator incl. dropped responses; MIME pa
 transition tests (repeat rules, unknown→failed rejected, late acceptance after deactivation,
 renewal binding/queue/dismiss guards, thread-target suggestion and ambiguity), eight concurrent
 claims → one token, eight concurrent same-intent prepares → one communication, changed payload →
-conflict, browser roles denied on table/RPC. Live Gmail, all to admin@pacificinsuranceph.com:
+conflict, browser roles denied on table/RPC. Live Gmail, all to <admin@pacificinsuranceph.com>:
 contact email (PDFs + native .xlsx, duplicate names), proposal delivery, application missing
 documents, application submission, billing, claim missing documents, claim submission, proposal
 request, renewal draft, wizard post-create email, Inbox reply, and a real dispatch whose answer was
@@ -343,7 +416,6 @@ Recorded verification: 250 tests, lint with no errors, production build/TypeScri
 and 17 authenticated HTTP scenarios passed. Visual/keyboard browser checks were **not performed**
 in this implementation run, at the owner's request. See
 [the evidence and boundaries](docs/development-alignment.md#shared-requirement-attachment-picker-2026-11-03).
-
 
 ## October 7 onward: feature inventory
 
@@ -720,7 +792,6 @@ The remainder is preserved from the pre-October-7 guide. Its old demo names, scr
 and verification claims are historical; do not assume those seed records still exist. Prefer the
 dated checks above where behavior overlaps.
 
-
 > **Heads-up:** commit `6f6b205`'s message says "add empty-state hints" but its actual diff is
 > proposal-button loading states — the real empty-state-hint code lives in merge commit `392951e`
 > ("polish-loading-states...") instead. Messages and diffs got swapped somewhere in the merge
@@ -772,7 +843,7 @@ dated checks above where behavior overlaps.
 3. **Documents card:** confirm *"No documents uploaded yet."*
 4. **Timeline card:** with zero total activity, confirm the more specific *"No calls logged yet — log the first touch."* (falls back to the generic "Nothing here yet." only when there's history but the current filter tab has nothing).
 
-## Change:
+## Change
 
 - Hide all input fields, upload file box, etc. and they would be visible only after pressing a button "Add dependents" or "Add Document" or a simple "+" icon at the top right of the container.
 
@@ -829,12 +900,14 @@ could have its proposal state advanced out of sequence.
 she's at `Product Selected`, not `Proposal`, but still carries a `Requested` proposal status —
 he exact case this fix targets).
 2. In the **Proposal tracking** card, confirm:
-  - The status line still shows: *"Proposal requested — Blue Royale quote."* (informational,
+
+- The status line still shows: *"Proposal requested — Blue Royale quote."* (informational,
    always visible regardless of stage).
-  - The **Open Pacific Cross portal** link still shows (also stage-independent).
-  - **No action button** renders (no "Mark Received", no "Generate/Request proposal").
-  - A new note appears: *"Proposal actions are available once this lead reaches the **Proposal**
+- The **Open Pacific Cross portal** link still shows (also stage-independent).
+- **No action button** renders (no "Mark Received", no "Generate/Request proposal").
+- A new note appears: *"Proposal actions are available once this lead reaches the **Proposal**
   stage."*
+
 3. Compare against a lead actually **in** the `Proposal` stage (e.g. **Marco Cua** or **Grace Tan**
 n the board) — confirm the normal action buttons (Mark Received / Mark Sent / Record decision)
 *do** render there, unaffected by this change.
@@ -859,10 +932,12 @@ products) rather than being silently blank.
 
 1. Pick a lead/client that **has** a date of birth on file (check their Contact Profile → Contact properties → "Date of birth"). Most of the original demo leads don't have one seeded — the QA test records do (e.g. **Diagram Testcase**, DOB Jan 15, 1990).
 2. On their Contact Profile, either:
-  - Click the primary **Convert to Application** button if the lead is `Product Selected`+ with no
+
+- Click the primary **Convert to Application** button if the lead is `Product Selected`+ with no
    existing draft, or
-  - Open the **⋮ menu → Convert to Application…** → confirm **Convert anyway** on the skip dialog
+- Open the **⋮ menu → Convert to Application…** → confirm **Convert anyway** on the skip dialog
   if the lead is earlier than `Product Selected`.
+
 3. The wizard opens on Step 1. Confirm Step 2 does **not** show a raw "Date of birth" input (this
 s correct — identity is locked for converts).
 4. Continue to a **health or travel** product category in Step 1/3, where age-band matching applies (e.g. Select / Blue Royale carrier-form selection, or Travel age-based plan options). Confirm the engage-dependent behavior reflects the lead's real age (computed from their real DOB) rather than behaving as if DOB were blank — e.g. the correct age-band carrier form gets matched, or an age-71+-specific form/questionnaire triggers correctly for an applicant actually over 71.
@@ -906,12 +981,14 @@ or whichever is unset).
 ave/Cancel row). Confirm it's prefilled to match whatever's already on the Contact Properties
 anel (or blank if unset).
 4. Fill in the missing field(s):
-  - **Product interest** — dropdown (same product list as New Lead/wizard, with the "Choose a
+
+- **Product interest** — dropdown (same product list as New Lead/wizard, with the "Choose a
    product…" placeholder from #10 above).
-  - **Budget / est. premium** — number input.
-  - **Family size / dependents** — number input.
-  - **Coverage tier / room** — dropdown (`Standard / Ward`, `Semi-private room`, `Private room`,
+- **Budget / est. premium** — number input.
+- **Family size / dependents** — number input.
+- **Coverage tier / room** — dropdown (`Standard / Ward`, `Semi-private room`, `Private room`,
   `Suite / Executive`, same list Log Call uses).
+
 5. Click **Save changes** — confirm it redirects back to the profile (preserving `?from=prospects`
 f you came from the board).
 6. Confirm the Contact Properties panel now shows the new value(s).
@@ -953,7 +1030,6 @@ a UTF-8 BOM is emitted for exactly this reason).
 ppears and the URL cleans itself back to `/dashboard`.
 10. **Bad input:** visit `/api/dashboard/export?format=pdf`. Confirm a plain-text 400 naming the
 three valid formats. Log out and hit the route — confirm it redirects to `/login`.
-
 
 ---
 
