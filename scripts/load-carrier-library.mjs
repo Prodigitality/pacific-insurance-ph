@@ -486,11 +486,11 @@ async function load(rows, sources) {
     slot = r.variant === null ? slot.is("variant", null) : slot.eq("variant", r.variant);
     const { data: inSlot, error: slotErr } = await slot;
     if (slotErr) throw new Error(`slot lookup ${r.documentName}: ${slotErr.message}`);
-    // Prefer a row already pointing at our object — that is a completed re-run. A row
-    // holding an object this source replaces doesn't block the slot; approval demotes it.
+    // Prefer our object for a re-run. Archived history doesn't occupy an approved
+    // slot; active editions block it unless explicitly declared as replacements.
     const replaced = new Set(r.source.replacesObjects ?? []);
     const found = (inSlot ?? []).find((x) => x.file_path === path)
-      ?? (inSlot ?? []).find((x) => !replaced.has(x.file_path)) ?? null;
+      ?? (inSlot ?? []).find((x) => x.status === "Active" && !replaced.has(x.file_path)) ?? null;
     const demotes = (inSlot ?? [])
       .filter((x) => replaced.has(x.file_path) && x.status === "Active" && x.approval_status === "Approved")
       .map((x) => x.id);

@@ -220,107 +220,83 @@
       "mimeType": "application/pdf"
     },
     {
-      "key": "select-app-0-70",
-      "path": "applications/Select Application Form Regular.docx",
-      "originalFileName": "Select-Application-Form-Ages-0-70.docx",
+      "key": "medical-plan-app-regular",
+      "path": "updated_applications/Medical Plan Application Form (Regular)_2026-09 (September 25)[91].docx",
+      "originalFileName": "Medical-Plan-Application-Form-Regular-2026-09.docx",
       "rows": [
         {
           "productVersion": "select",
-          "documentName": "Select Application Form — Ages 0–70",
+          "documentName": "Medical Plan Application Form — Regular",
           "documentType": "Application Form",
-          "versionLabel": "Undated",
+          "versionLabel": "2026-09",
           "variant": null,
           "ageBand": "0-70",
           "effectiveDate": null,
           "expiryDate": null,
-          "distributionNotes": "Regular Select application form for applicants aged 0–70.",
-          "extraNotes": null
-        }
-      ],
-      "supersedes": [
-        "new_business/Select Application Regular.docx"
-      ],
-      "alsoDeliveredAs": [],
-      "md5": "d087a44f0cc303ecf34cca8f0d65190a",
-      "bytes": 190237,
-      "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    },
-    {
-      "key": "select-app-71-100",
-      "path": "new_business/Select Application Form 71 up.docx",
-      "originalFileName": "Select-Application-Form-Ages-71-100.docx",
-      "rows": [
-        {
-          "productVersion": "select",
-          "documentName": "Select Application Form — Ages 71–100",
-          "documentType": "Application Form",
-          "versionLabel": "Undated",
-          "variant": null,
-          "ageBand": "71-100",
-          "effectiveDate": null,
-          "expiryDate": null,
-          "distributionNotes": "Select application form for applicants aged 71 and above.",
-          "extraNotes": null
-        }
-      ],
-      "supersedes": [
-        "applications/Select Application Form 71-100.docx"
-      ],
-      "alsoDeliveredAs": [],
-      "md5": "add9bd0a0d21ba54f9d82573d8ef09c1",
-      "bytes": 139787,
-      "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    },
-    {
-      "key": "blue-royale-app-0-70",
-      "path": "applications/Blue Royale App Form 2025.docx",
-      "originalFileName": "Blue-Royale-Application-Form-Ages-0-70.docx",
-      "rows": [
+          "distributionNotes": "Unified Select (Plus and Standard) and Blue Royale form for ages 0–70. Individual or family application; valid for 45 days from the application date. Complete using ballpen or signpen in block letters; signatures and dates are required.",
+          "extraNotes": "September 25, 2026 edition received from Eman. Replaces the per-product Regular forms (L4)."
+        },
         {
           "productVersion": "blueRoyale",
-          "documentName": "Blue Royale Application Form — Ages 0–70",
+          "documentName": "Medical Plan Application Form — Regular",
           "documentType": "Application Form",
-          "versionLabel": "2025",
+          "versionLabel": "2026-09",
           "variant": null,
           "ageBand": "0-70",
           "effectiveDate": null,
           "expiryDate": null,
-          "distributionNotes": "Regular Blue Royale application form for applicants aged 0–70.",
-          "extraNotes": null
+          "distributionNotes": "Unified Select (Plus and Standard) and Blue Royale form for ages 0–70. Individual or family application; valid for 45 days from the application date. Complete using ballpen or signpen in block letters; signatures and dates are required.",
+          "extraNotes": "September 25, 2026 edition received from Eman. Replaces the per-product Regular forms (L4)."
         }
       ],
-      "supersedes": [
-        "new_business/Blue Royale Application Form Regular.docx"
-      ],
+      "supersedes": [],
       "alsoDeliveredAs": [],
-      "md5": "98e07deac52882bff875c9f7d566d49a",
-      "bytes": 215032,
+      "replacesObjects": [
+        "library/d087a44f-0cc3-03ec-f34c-ca8f0d65190a.docx",
+        "library/98e07dea-c528-82bf-f875-c9f7d566d49a.docx"
+      ],
+      "md5": "1809b63f42af59c2e03fe1cfaedc7b25",
+      "bytes": 289977,
       "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     },
     {
-      "key": "blue-royale-app-71-100",
-      "path": "applications/Blue Royale Application Form 71-100.docx",
-      "originalFileName": "Blue-Royale-Application-Form-Ages-71-100.docx",
+      "key": "medical-plan-app-overage",
+      "path": "updated_applications/Medical Plan Application Form (Overage)_2026-09 (September 25).docx",
+      "originalFileName": "Medical-Plan-Application-Form-Overage-2026-09.docx",
       "rows": [
         {
-          "productVersion": "blueRoyale",
-          "documentName": "Blue Royale Application Form — Ages 71–100",
+          "productVersion": "select",
+          "documentName": "Medical Plan Application Form — Overage",
           "documentType": "Application Form",
-          "versionLabel": "Undated",
+          "versionLabel": "2026-09",
           "variant": null,
           "ageBand": "71-100",
           "effectiveDate": null,
           "expiryDate": null,
-          "distributionNotes": "Blue Royale application form for applicants aged 71 and above.",
-          "extraNotes": null
+          "distributionNotes": "Unified Select (Plus and Standard) and Blue Royale form for ages 71–100. Individual application; references a separate Full Medical Examination Form. Valid for 45 days from the application date. Complete using ballpen or signpen in block letters; signatures and dates are required.",
+          "extraNotes": "September 25, 2026 edition received from Eman. Replaces the per-product Overage forms (L4)."
+        },
+        {
+          "productVersion": "blueRoyale",
+          "documentName": "Medical Plan Application Form — Overage",
+          "documentType": "Application Form",
+          "versionLabel": "2026-09",
+          "variant": null,
+          "ageBand": "71-100",
+          "effectiveDate": null,
+          "expiryDate": null,
+          "distributionNotes": "Unified Select (Plus and Standard) and Blue Royale form for ages 71–100. Individual application; references a separate Full Medical Examination Form. Valid for 45 days from the application date. Complete using ballpen or signpen in block letters; signatures and dates are required.",
+          "extraNotes": "September 25, 2026 edition received from Eman. Replaces the per-product Overage forms (L4)."
         }
       ],
-      "supersedes": [
-        "new_business/Blue Royale Applcation Form 71up.docx"
-      ],
+      "supersedes": [],
       "alsoDeliveredAs": [],
-      "md5": "4ef52f429f5adc884e720f134a758232",
-      "bytes": 153897,
+      "replacesObjects": [
+        "library/add9bd0a-0d21-ba54-f9d8-2573d8ef09c1.docx",
+        "library/4ef52f42-9f5a-dc88-4e72-0f134a758232.docx"
+      ],
+      "md5": "78d16135026a81ae92b81aa31895c25f",
+      "bytes": 236234,
       "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     },
     {
@@ -1246,6 +1222,38 @@
     {
       "path": "renewals/credit-card-authorization-formpcii2022-11-november-01.pdf",
       "reason": "2022 CCAF linked from a renewal email. Outdated per Eman (Nov 20); the 2025 edition is loaded instead."
+    },
+    {
+      "path": "applications/Select Application Form Regular.docx",
+      "reason": "Replaced by the unified Medical Plan Application Form Regular, September 2026 (L4). Old library entry and file retained Inactive to preserve historical application links."
+    },
+    {
+      "path": "new_business/Select Application Regular.docx",
+      "reason": "Duplicate of the retired Select Regular form; use the unified September 2026 Regular form (L4)."
+    },
+    {
+      "path": "new_business/Select Application Form 71 up.docx",
+      "reason": "Replaced by the unified Medical Plan Application Form Overage, September 2026 (L4). Old library entry and file retained Inactive to preserve history."
+    },
+    {
+      "path": "applications/Select Application Form 71-100.docx",
+      "reason": "Duplicate of the retired Select Overage form; use the unified September 2026 Overage form (L4)."
+    },
+    {
+      "path": "applications/Blue Royale App Form 2025.docx",
+      "reason": "Replaced by the unified Medical Plan Application Form Regular, September 2026 (L4). Old library entry and file retained Inactive to preserve historical application links."
+    },
+    {
+      "path": "new_business/Blue Royale Application Form Regular.docx",
+      "reason": "Duplicate of the retired Blue Royale Regular form; use the unified September 2026 Regular form (L4)."
+    },
+    {
+      "path": "applications/Blue Royale Application Form 71-100.docx",
+      "reason": "Replaced by the unified Medical Plan Application Form Overage, September 2026 (L4). Old library entry and file retained Inactive to preserve history."
+    },
+    {
+      "path": "new_business/Blue Royale Applcation Form 71up.docx",
+      "reason": "Duplicate of the retired Blue Royale Overage form; use the unified September 2026 Overage form (L4)."
     }
   ]
 }

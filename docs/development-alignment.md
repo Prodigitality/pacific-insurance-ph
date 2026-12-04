@@ -537,7 +537,11 @@ they are historical references, not active sources of task status. Current prior
 - The Carrier Library is loaded through an explicit allowlist in
   `scripts/carrier-library-manifest.json`, not by scanning the attachments folder. The September
   2026 load included 40 source files; follow-up migrations `0039` and `0040` added support for
-  CCAF, Geographical Loading, and the CET spreadsheet. The current manifest has 49 library rows.
+  CCAF, Geographical Loading, and the CET spreadsheet. The current manifest has 53 library rows:
+  CCAF is shared across TravelSafe and the four medical products; the September 2026 unified
+  Regular and Overage application forms are each filed under Select and Blue Royale.
+  Superseded per-product application entries and their files remain Inactive to preserve
+  historical application links; new matching uses the active approved editions.
 - The 2026-09-07 client decision treated the unsigned distribution-clearance form as not-a-gate for
   that load. This remains an explicit recorded decision; if the clearance is refused,
   `scripts/load-carrier-library.mjs --apply --unapprove` reverts loaded rows to Inactive.
