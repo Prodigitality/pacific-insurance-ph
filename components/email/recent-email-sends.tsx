@@ -76,7 +76,9 @@ export function RecentEmailSends({
         {shown.map((view) => (
           <li key={view.id} className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="truncate font-semibold">{view.subject || "(no subject)"} · {view.recipient}</div>
+              <div className="truncate font-semibold">{view.subject || "(no subject)"}</div>
+              <div className="break-all">To: {view.toRecipients.join(", ")}</div>
+              {view.ccRecipients.length > 0 && <div className="break-all">CC: {view.ccRecipients.join(", ")}</div>}
               <div className={view.state === "failed" ? "text-red" : view.state === "unknown" || view.effectsPending || view.threadMismatch ? "text-amber" : "text-muted-foreground"}>
                 {emailSendStatusLabel(view)}
                 {view.state === "failed" && view.errorCode ? ` ${EMAIL_SEND_ERROR_MESSAGES[view.errorCode] ?? ""}` : ""}

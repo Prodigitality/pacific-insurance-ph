@@ -49,8 +49,15 @@ describe("replyReferences", () => {
 });
 
 describe("getReplyDraft", () => {
-  it("builds a threaded draft from the live provider headers and the unchanged subject", async () => {
-    mocks.request.mockResolvedValue(provider({ From: "Person <person@example.test>", "Reply-To": "desk@example.test", "Message-ID": "<orig@example.test>", References: "<root@example.test> <mid@example.test>" }));
+  it("derives only the mandatory reply context without copying original To/CC or attachments", async () => {
+    const original = provider({
+      From: "Person <person@example.test>", "Reply-To": "desk@example.test", "Message-ID": "<orig@example.test>",
+      References: "<root@example.test> <mid@example.test>", To: "admin@pacificinsuranceph.com, original-to@example.test",
+      Cc: "original-copy@example.test",
+    });
+    mocks.request.mockResolvedValue({ ...original, payload: {
+      ...original.payload, parts: [{ mimeType: "application/pdf", filename: "original.pdf", body: { attachmentId: "original-attachment", size: 12 } }],
+    } });
     await expect(getReplyDraft(linked.id)).resolves.toEqual({
       messageId: linked.id, clientId: "c1", targetKind: "renewal", targetId: "t1", googleSubject: "subject1",
       recipient: "desk@example.test", subject: "Re: Renewal — ñ", inReplyTo: "<orig@example.test>",

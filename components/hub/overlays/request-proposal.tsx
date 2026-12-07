@@ -63,7 +63,7 @@ export function RequestProposalModal({
           // A separate, reviewed send: an email failure never re-runs the request above.
           overlays.openEngage(
             "Request Proposal Email",
-            { clientId: picked.id, name: picked.name, email: draft.recipient, externalContactId: draft.externalContactId ?? null },
+            { clientId: picked.id, name: picked.name, email: draft.toRecipients[0] ?? null, externalContactId: draft.externalContactId ?? null },
             undefined,
             draft,
           );

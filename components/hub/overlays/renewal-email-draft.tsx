@@ -8,6 +8,7 @@ import {
   getRenewalEmailDraftAction,
   saveRenewalEmailDraftAction,
 } from "@/app/(app)/renewals/automation-actions";
+import { EmailRecipientFields } from "@/components/email/email-recipients";
 import { EmailSendControls } from "@/components/email/email-send-controls";
 import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { RecentEmailSends } from "@/components/email/recent-email-sends";
@@ -28,7 +29,8 @@ export function RenewalEmailDraftModal({ draftId, onClose }: { draftId: string; 
   const router = useRouter();
   const overlays = useOverlays();
   const [draft, setDraft] = useState<RenewalEmailDraft | null>(null);
-  const [recipientEmail, setRecipientEmail] = useState("");
+  const [recipients, setRecipients] = useState<{ toRecipients: string[]; ccRecipients: string[] }>({ toRecipients: [], ccRecipients: [] });
+  const [recipientsValid, setRecipientsValid] = useState(false);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [loading, setLoading] = useState(true);
@@ -55,7 +57,7 @@ export function RenewalEmailDraftModal({ draftId, onClose }: { draftId: string; 
           return;
         }
         setDraft(result.data);
-        setRecipientEmail(result.data.recipientEmail ?? "");
+        setRecipients({ toRecipients: result.data.toRecipients, ccRecipients: result.data.ccRecipients });
         setSubject(result.data.subject);
         setBody(result.data.body);
         setError(null);
@@ -93,17 +95,17 @@ export function RenewalEmailDraftModal({ draftId, onClose }: { draftId: string; 
   };
   const editable = draft?.status === "Draft";
   const changeAllowed = draftChangeAllowed(phase);
-  const disabled = loading || !!pending || !editable;
-  const complete = !!recipientEmail.trim() && !!subject.trim() && !!body.trim();
-  const dirty = !!draft && (recipientEmail.trim() !== (draft.recipientEmail ?? "") || subject.trim() !== draft.subject || body !== draft.body);
+  const disabled = loading || !!pending || !editable || !changeAllowed;
+  const complete = recipientsValid && !!subject.trim() && !!body.trim();
+  const dirty = !!draft && (JSON.stringify(recipients.toRecipients) !== JSON.stringify(draft.toRecipients) || JSON.stringify(recipients.ccRecipients) !== JSON.stringify(draft.ccRecipients) || subject.trim() !== draft.subject || body !== draft.body);
 
   const seed = useMemo<EmailDraftSeed | null>(() => draft && {
     origin: { type: "renewal_draft", id: draft.id, updatedAt: draft.updatedAt },
-    recipient: recipientEmail.trim(),
+    ...recipients,
     subject: subject.trim(),
     body,
     ...(draft.externalContactId ? { externalContactId: draft.externalContactId } : {}),
-  }, [draft, recipientEmail, subject, body]);
+  }, [draft, recipients, subject, body]);
 
   const onPhaseChange = useCallback((next: EmailSendPhase) => setPhase(next), []);
   const onSent = useCallback(() => {
@@ -123,13 +125,13 @@ export function RenewalEmailDraftModal({ draftId, onClose }: { draftId: string; 
     try {
       const result = operation === "dismiss"
         ? await dismissRenewalEmailDraftAction(draft.id, draft.updatedAt)
-        : await saveRenewalEmailDraftAction(draft.id, { recipientEmail, subject, body, updatedAt: draft.updatedAt });
+        : await saveRenewalEmailDraftAction(draft.id, { ...recipients, subject, body, updatedAt: draft.updatedAt });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setDraft(result.data);
-      setRecipientEmail(result.data.recipientEmail ?? "");
+      setRecipients({ toRecipients: result.data.toRecipients, ccRecipients: result.data.ccRecipients });
       setSubject(result.data.subject);
       setBody(result.data.body);
       overlays.toast(
@@ -172,9 +174,7 @@ export function RenewalEmailDraftModal({ draftId, onClose }: { draftId: string; 
         <>
           <p className="my-4 text-[13px] text-muted-foreground">{draft.ruleName} · {draft.status === "Logged" ? "Logged only" : draft.status}</p>
           <div className="space-y-4">
-            <Field label="To email" required={editable} hint={!recipientEmail && editable ? "Add a recipient email before saving or sending." : undefined}>
-              <input type="email" aria-label="To email" required={editable} className={INPUT} value={recipientEmail} disabled={disabled} onChange={(event) => setRecipientEmail(event.target.value)} />
-            </Field>
+            <EmailRecipientFields value={recipients} onChange={setRecipients} onValidityChange={setRecipientsValid} requiredTo={[]} disabled={disabled} />
             <Field label="Subject" required={editable}>
               <input aria-label="Subject" required={editable} className={INPUT} value={subject} disabled={disabled} onChange={(event) => setSubject(event.target.value)} />
             </Field>

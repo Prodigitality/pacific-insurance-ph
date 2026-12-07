@@ -59,7 +59,8 @@ function toOutbound(row: Row): OutboundEmail {
     clientId: row.client_id,
     origin: origin(row.origin),
     sourceKey: row.source_key,
-    recipientEmail: row.recipient_email,
+    toRecipients: row.to_recipients,
+    ccRecipients: row.cc_recipients,
     subject: row.subject,
     body: row.body,
     templateName: row.template_name,
@@ -107,10 +108,11 @@ function toSummary(row: AgencyRow): SentEmailSummary {
   if (!STATES.includes(state)) throw persistenceError("decodeAgency");
   return {
     id: row.id, clientId: row.client_id,
-    // Labels are joined from current records; the ledger evidence (recipient, subject) never is.
+    // Labels are joined from current records; the ledger envelope and subject never are.
     clientName: row.client_name ?? "Client", clientReference: row.client_reference ?? null,
     actorName: row.actor_name ?? "Staff",
-    recipient: row.recipient, subject: row.subject, targetKind: row.target_kind, targetId: row.target_id,
+    toRecipients: row.to_recipients, ccRecipients: row.cc_recipients,
+    subject: row.subject, targetKind: row.target_kind, targetId: row.target_id,
     originType: row.origin_type, effectiveState: state, occurredAt: row.occurred_at, createdAt: row.created_at,
     acceptedAt: row.accepted_at ?? null, attachmentCount: row.attachment_count,
     effectsPending: row.effects_pending, threadMismatch: row.thread_mismatch,

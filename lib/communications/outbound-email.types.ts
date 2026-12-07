@@ -1,6 +1,7 @@
 /** Isomorphic outbound-email wire types: safe for client components, no server imports. */
 
 import type { LibraryDocument } from "@/lib/repositories/document-library/document-library.entity";
+import type { EmailRecipients } from "./email-recipients";
 
 export const SENDER_MAILBOX = "admin@pacificinsuranceph.com";
 
@@ -63,9 +64,8 @@ export type EmailOrigin =
   | { type: "renewal_draft"; id: string; updatedAt: string }
   | { type: "reply"; messageId: string };
 
-export interface EmailDraftSeed {
+export interface EmailDraftSeed extends EmailRecipients {
   origin: EmailOrigin;
-  recipient: string;
   subject: string;
   body: string;
   templateName?: string;
@@ -92,12 +92,11 @@ export function displayedSendState(state: EmailSendState, dispatchStartedAt: str
   return state === "sending" && dispatchStartedAt !== null && now - Date.parse(dispatchStartedAt) > STALE_SENDING_MS ? "unknown" : state;
 }
 
-export interface EmailSendView {
+export interface EmailSendView extends EmailRecipients {
   origin: EmailOrigin;
   id: string;
   communicationId: string;
   state: EmailSendState;
-  recipient: string;
   subject: string;
   body: string;
   attachments: { fileName: string; mimeType: string; size: number }[];

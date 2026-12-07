@@ -4,13 +4,15 @@
  * Pure, so the composer, the actions and the ZIP route all agree on the wording.
  */
 
+import type { EmailRecipients } from "@/lib/communications/email-recipients";
+
 export type SubmissionKind = "application" | "claim";
 
 /** Every submission's `communications.summary` starts with this, so it can be found again. */
 export const SUBMISSION_SUMMARY_PREFIX = "Submitted to Pacific Cross";
 
-/** An outbound email (or logged inbound reply) recorded against an application or claim. */
-export interface SubmissionRecord {
+/** An outbound email or logged reply; empty recipient snapshots mean no delivery evidence. */
+export interface SubmissionRecord extends EmailRecipients {
   id: string;
   occurredAt: string;
   subject: string | null;
@@ -18,8 +20,6 @@ export interface SubmissionRecord {
   summary: string | null;
   /** `communications.delivery_status`: sent (Gmail accepted), prepared, sending, failed, unknown, historical logged, received, or null. */
   deliveryStatus: string | null;
-  /** Recipient snapshot from the Gmail send ledger; null for historical log-only rows. */
-  recipient: string | null;
   contactId: string | null;
   contactName: string | null;
   /** The external contact's CURRENT email — not evidence of where a historical row went. */
@@ -171,4 +171,5 @@ export function zipEntryNames(items: SubmissionItem[]): { documentId: string; en
 }
 
 /** Copy-ready plain text of the composed email. */
-export const emailClipboardText = (to: string, subject: string, body: string) => `To: ${to}\nSubject: ${subject}\n\n${body}`;
+export const emailClipboardText = (recipients: EmailRecipients, subject: string, body: string) =>
+  `To: ${recipients.toRecipients.join(", ")}\n${recipients.ccRecipients.length ? `Cc: ${recipients.ccRecipients.join(", ")}\n` : ""}Subject: ${subject}\n\n${body}`;

@@ -29,7 +29,7 @@ function draftToDomain(row: JoinedDraft): RenewalEmailDraft {
     id: row.id, taskId: row.task_id, renewalId: row.renewal_id,
     clientId: row.renewals.client_id, policyId: row.renewals.policy_id,
     ruleName: row.renewal_email_rules.name, dueDate: row.due_date,
-    recipientEmail: row.recipient_email, externalContactId: row.external_contact_id,
+    toRecipients: row.to_recipients, ccRecipients: row.cc_recipients, externalContactId: row.external_contact_id,
     subject: row.edited_subject ?? fillTemplate(row.subject, context),
     body: row.edited_body ?? fillTemplate(row.body, context),
     status: row.status as RenewalEmailDraft["status"], dismissalReason: row.dismissal_reason,
@@ -64,7 +64,7 @@ export class SupabaseRenewalAutomationRepository implements RenewalAutomationRep
   async updateDraft(id: string, actorId: string, operation: "save" | "dismiss", revision: string, edits?: RenewalEmailDraftEdit): Promise<RenewalEmailDraft> {
     const { data, error } = await getSupabaseAdmin().rpc("update_renewal_email_draft", {
       p_draft_id: id, p_actor_id: actorId, p_operation: operation, p_expected_updated_at: revision,
-      ...(edits && { p_recipient_email: edits.recipientEmail, p_subject: edits.subject, p_body: edits.body }),
+      ...(edits && { p_to_recipients: edits.toRecipients, p_cc_recipients: edits.ccRecipients, p_subject: edits.subject, p_body: edits.body }),
     }).select(DRAFT_SELECT).single<JoinedDraft>();
     if (error) throw toRepositoryError("RenewalAutomationRepository.updateDraft", error);
     return draftToDomain(data);

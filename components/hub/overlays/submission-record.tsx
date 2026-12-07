@@ -9,7 +9,7 @@ const fmtSent = (iso: string) =>
 
 /** Where the email went: the immutable ledger snapshot, else (historical rows) the contact's current address. */
 function recipientText(record: SubmissionRecord): string {
-  if (record.recipient) return `${record.contactName ?? "Pacific Cross"} <${record.recipient}>`;
+  if (record.toRecipients.length) return `${record.toRecipients.join(", ")}${record.ccRecipients.length ? ` · Cc ${record.ccRecipients.join(", ")}` : ""}`;
   const current = record.contactEmail ? ` (current contact email ${record.contactEmail})` : "";
   return `${record.contactName ?? "Pacific Cross"}${current}`;
 }

@@ -146,7 +146,7 @@ export function Step1({ f, set, products, users, unmatchedProduct }: StepProps &
                           : // Picking "Existing client" discards anything typed — or browser-autofilled —
                             // into the hidden new-client fields, so it can't ride along onto the
                             // existing record (2026-10-06 overwrite; also enforced server-side).
-                            { firstName: "", lastName: "", displayName: f.existingClientName || "", email: "", emailRecipient: "", mobile: "", dob: "", address: "", companyName: "", companyContact: "" }),
+                            { firstName: "", lastName: "", displayName: f.existingClientName || "", email: "", emailToRecipients: [], emailCcRecipients: [], mobile: "", dob: "", address: "", companyName: "", companyContact: "" }),
                       })
                     }
                     className={cn(

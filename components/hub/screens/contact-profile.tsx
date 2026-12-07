@@ -191,7 +191,8 @@ export function ContactProfile({
     if (!proposal) return overlays.toast("No proposal to email", "Upload the current Illustrative Proposal PDF first.");
     focusEmail("Proposal / Quote Delivery", {
       origin: { type: "proposal_delivery", clientId: client.id },
-      recipient: client.email ?? "",
+      toRecipients: client.email ? [client.email] : [],
+      ccRecipients: [],
       subject: "",
       body: "",
       templateName: "Proposal / Quote Delivery",

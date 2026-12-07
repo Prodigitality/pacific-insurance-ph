@@ -2201,6 +2201,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -2242,6 +2244,8 @@ export type Database = {
           prepared_by: string
           provider_http_status?: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients?: string[]
           repeat_of?: string | null
           reply_to_message_id?: string | null
           requested_thread_id?: string | null
@@ -2282,6 +2286,8 @@ export type Database = {
           prepared_by?: string
           provider_http_status?: number | null
           recipient_email?: string
+          to_recipients?: string[]
+          cc_recipients?: string[]
           repeat_of?: string | null
           reply_to_message_id?: string | null
           requested_thread_id?: string | null
@@ -3395,6 +3401,8 @@ export type Database = {
           merge_context: NonNullable<Json>
           outbound_message_id: string | null
           recipient_email: string | null
+          to_recipients: string[]
+          cc_recipients: string[]
           renewal_id: string
           rule_id: string
           status: string
@@ -3417,6 +3425,8 @@ export type Database = {
           merge_context: NonNullable<Json>
           outbound_message_id?: string | null
           recipient_email?: string | null
+          to_recipients?: string[]
+          cc_recipients?: string[]
           renewal_id: string
           rule_id: string
           status?: string
@@ -3437,6 +3447,8 @@ export type Database = {
           merge_context?: NonNullable<Json>
           outbound_message_id?: string | null
           recipient_email?: string | null
+          to_recipients?: string[]
+          cc_recipients?: string[]
           renewal_id?: string
           rule_id?: string
           status?: string
@@ -4631,6 +4643,18 @@ export type Database = {
       }
     }
     Functions: {
+      email_mailbox_valid: {
+        Args: { p_address: string }
+        Returns: boolean
+      }
+      email_recipients_valid: {
+        Args: { p_to: string[]; p_cc: string[]; p_allow_empty?: boolean }
+        Returns: boolean
+      }
+      gmail_outbound_required_to: {
+        Args: { p_origin: Json; p_external_contact_id: string; p_legacy_primary?: string }
+        Returns: string
+      }
       add_application_medical_questionnaire: {
         Args: {
           p_actor_id: string
@@ -4735,6 +4759,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -4999,6 +5025,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5060,6 +5088,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5124,6 +5154,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5224,6 +5256,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5380,7 +5414,8 @@ export type Database = {
           id: string
           occurred_at: string
           origin_type: string
-          recipient: string
+          to_recipients: string[]
+          cc_recipients: string[]
           subject: string
           target_id: string
           target_kind: string
@@ -5473,6 +5508,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5553,6 +5590,8 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
+          to_recipients: string[]
+          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5714,7 +5753,8 @@ export type Database = {
           p_draft_id: string
           p_expected_updated_at: string
           p_operation: string
-          p_recipient_email?: string
+          p_to_recipients?: string[]
+          p_cc_recipients?: string[]
           p_subject?: string
         }
         Returns: {
@@ -5730,6 +5770,8 @@ export type Database = {
           merge_context: NonNullable<Json>
           outbound_message_id: string | null
           recipient_email: string | null
+          to_recipients: string[]
+          cc_recipients: string[]
           renewal_id: string
           rule_id: string
           status: string

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getActor, type ActionResult } from "@/lib/actions/context";
 import { recordAudit } from "@/lib/audit/log";
 import { toAppRole } from "@/lib/auth/permissions";
+import { normalizeEmailRecipients } from "@/lib/communications/email-recipients";
 import { getExternalContactsRepository } from "@/lib/repositories/external-contacts";
 import { getTemplatesRepository } from "@/lib/repositories/templates";
 import { getRenewalAutomationRepository, type RenewalEmailDraft, type RenewalEmailDraftEdit, type RenewalEmailRule, type RenewalEmailRuleUpdate, type RenewalQueueCounts } from "@/lib/repositories/renewal-automation";
@@ -80,6 +81,12 @@ async function mutateDraft(id: string, operation: "save" | "dismiss", revision: 
   try {
     const actor = await getActor();
     if (toAppRole(actor.role) === "agent") return { ok: false, error: "Renewal drafts are available to Admin and Staff only." };
+    if (operation === "save" && edits) {
+      if ("recipientEmail" in edits || !Array.isArray(edits.toRecipients) || !Array.isArray(edits.ccRecipients)) {
+        return { ok: false, error: "Email recipients changed. Reload this draft and review its To and CC recipients before saving." };
+      }
+      edits = { ...edits, ...normalizeEmailRecipients(edits) };
+    }
     const repo = getRenewalAutomationRepository();
     const before = await repo.findDraft(id);
     if (!before) return { ok: false, error: "Renewal draft not found." };

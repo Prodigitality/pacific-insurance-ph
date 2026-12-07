@@ -463,7 +463,8 @@ export async function getMissingClaimDocumentsDraftAction(claimId: string): Prom
         outstanding: missing.length,
         draft: {
           origin: { type: "claim_missing", id: claim.id },
-          recipient: client.email ?? "",
+          toRecipients: client.email ? [client.email] : [],
+          ccRecipients: [],
           subject: `Documents needed for your ${label}`,
           body,
           documentIds: [],

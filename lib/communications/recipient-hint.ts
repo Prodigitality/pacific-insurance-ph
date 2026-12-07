@@ -5,11 +5,11 @@
  * A locked recipient (Pacific Cross contact) is chosen elsewhere, so it never needs the hint.
  */
 export function missingRecipientHint(input: {
-  recipient: string;
+  toRecipients: string[];
   contactEmail: string | null | undefined;
   contactName: string;
   locked?: boolean;
 }): string | null {
-  if (input.locked || input.recipient.trim() || input.contactEmail?.trim()) return null;
+  if (input.locked || input.toRecipients.some((address) => address.trim()) || input.contactEmail?.trim()) return null;
   return `No email on file for ${input.contactName}. Enter one, or add it to the client record.`;
 }

@@ -121,6 +121,8 @@ export function NewApplicationWizard({
   const [pending, startTransition] = useTransition();
 
   const [step, setStep] = useState(1);
+  const [emailRecipientsValid, setEmailRecipientsValid] = useState(false);
+  const emailRecipientsEdited = useRef(false);
   // Steps finished with Next. Opening a step from the rail (forward or back) never checks it off.
   const [completed, setCompleted] = useState<ReadonlySet<number>>(() => new Set());
   const [splitOpen, setSplitOpen] = useState(false);
@@ -140,7 +142,7 @@ export function NewApplicationWizard({
       clientMode: prefill?.convertClientId ? "existing" : "new",
       displayName: prefill?.convertClientName ?? "",
       email: prefill?.email ?? "",
-      emailRecipient: prefill?.email ?? "",
+      emailToRecipients: prefill?.email ? [prefill.email] : [],
       dob: prefill?.dob ?? "",
       familySize: prefill?.familySize != null ? String(prefill.familySize) : "",
       coverageTier: prefill?.coverageTier ?? "",
@@ -261,6 +263,7 @@ export function NewApplicationWizard({
         }
         // A draft saved before the app-type rename carries the old spelling; map it forward
         // so its select renders a matching option instead of going blank on resume.
+        emailRecipientsEdited.current = true;
         setF(withRequirementPersonKeys({ ...res.data.form, appType: normaliseAppType(res.data.form.appType) }));
         setStep(res.data.form.draftStep);
         setCompleted(new Set(Array.from({ length: res.data.form.draftStep - 1 }, (_, i) => i + 1)));
@@ -480,6 +483,7 @@ export function NewApplicationWizard({
     ...(f.category === "health" ? [{ label: "Matching active plan option", step: 3, target: "wiz-plan-option", met: !!activeHealthPlan }] : []),
     ...(isSelectProduct(f.productName) ? [{ label: "Select variant", step: 3, target: "wiz-select-variant", met: isSelectVariant(f.selectVariant) }] : []),
     ...(f.category === "health" ? [{ label: "Coverage type", step: 3, target: "wiz-coverage", met: !!f.coverage }] : []),
+    ...(f.sendEmail ? [{ label: "Valid email recipients", step: blockerStep(5), target: "wiz-email-recipients", met: emailRecipientsValid }] : []),
   ];
   const createBlockers: WizardBlocker[] = requiredChecks.filter((check) => !check.met).map(({ label, step, target, hint }) => ({ label, step, target, hint }));
   const canCreate = !pending && createBlockers.length === 0;
@@ -494,6 +498,7 @@ export function NewApplicationWizard({
   const currentStep = Math.min(step, lastStep);
   const go = (n: number) => {
     const next = Math.max(1, Math.min(lastStep, productChosen ? n : 1));
+    if (!isTravel && currentStep === 5 && next > currentStep && f.sendEmail && !emailRecipientsValid) return;
     if (next !== currentStep) bodyRef.current?.scrollTo({ top: 0 });
     setStep(next);
     setF((s) => ({ ...s, draftStep: next }));
@@ -597,7 +602,7 @@ export function NewApplicationWizard({
             {
               clientId: res.data.clientId,
               name: (f.category === "hmo" ? f.companyName : "") || f.displayName || [f.firstName, f.lastName].filter(Boolean).join(" ") || "Client",
-              email: emailDraft.recipient || f.email || null,
+              email: emailDraft.toRecipients[0] || f.email || null,
               product: f.productName || null,
               premium: parseAmount(f.premium),
               record: emailDraft.origin.type === "contact" ? emailDraft.origin.record ?? null : null,
@@ -815,7 +820,7 @@ export function NewApplicationWizard({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <Step5 {...stepProps} templates={templates} agentName={persona.userName} />
+                    <Step5 {...stepProps} templates={templates} agentName={persona.userName} onRecipientValidityChange={setEmailRecipientsValid} recipientEditedRef={emailRecipientsEdited} />
                     <Step6 {...stepProps} />
                   </div>
                 )
@@ -840,7 +845,7 @@ export function NewApplicationWizard({
               )}
               {step === 3 && <Step3 {...stepProps} />}
               {step === 4 && <Step4 key={selectionScope} {...stepProps} clientId={attachmentClientId} selections={selections} onSelect={selectRequirement} disabled={pending} loading={checklistLoading} />}
-              {step === 5 && <Step5 {...stepProps} templates={templates} agentName={persona.userName} />}
+              {step === 5 && <Step5 {...stepProps} templates={templates} agentName={persona.userName} onRecipientValidityChange={setEmailRecipientsValid} recipientEditedRef={emailRecipientsEdited} />}
               {step === 6 && <Step6 {...stepProps} />}
               </>
               )}
@@ -870,11 +875,11 @@ export function NewApplicationWizard({
             <span className="flex-1 text-[11.5px] text-faint">
               {currentStep === 1 && !productChosen ? "Choose a product to continue — it decides the requirements" : !canDraft && "Add a name and contact method to save a draft"}
             </span>
-            <Btn disabled={!canDraft || resumeLoading || !!resumeError} onClick={() => finish("draft")}>
+            <Btn disabled={!canDraft || resumeLoading || !!resumeError || (currentStep === blockerStep(5) && f.sendEmail && !emailRecipientsValid)} onClick={() => finish("draft")}>
               Save draft
             </Btn>
             {currentStep < lastStep ? (
-              <Btn variant="primary" disabled={resumeLoading || !!resumeError || (currentStep === 1 && !productChosen)} onClick={advance}>
+              <Btn variant="primary" disabled={resumeLoading || !!resumeError || (currentStep === 1 && !productChosen) || (!isTravel && currentStep === 5 && f.sendEmail && !emailRecipientsValid)} onClick={advance}>
                 Continue <I.chevRight size={15} />
               </Btn>
             ) : (

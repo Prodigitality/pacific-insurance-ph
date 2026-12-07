@@ -201,7 +201,8 @@ export interface WizardForm {
   /* Step 5 — communication & follow-up */
   sendEmail: boolean;
   emailTemplate: string;
-  emailRecipient: string;
+  emailToRecipients: string[];
+  emailCcRecipients: string[];
   emailSubject: string;
   emailBody: string;
   /**
@@ -380,7 +381,8 @@ export function emptyWizardForm(): WizardForm {
     checklist: [],
     sendEmail: false,
     emailTemplate: "",
-    emailRecipient: "",
+    emailToRecipients: [],
+    emailCcRecipients: [],
     emailSubject: "",
     emailBody: "",
     emailLibraryDocumentId: "",

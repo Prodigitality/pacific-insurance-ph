@@ -122,7 +122,9 @@ function SentRow({ row, filters, selected }: { row: SentEmailSummary; filters: S
       <Link href={withMailboxPane(sentEmailUrl(filters, row.id), true)} scroll={false} aria-current={selected ? "page" : undefined} className="grid min-h-10 grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 border-b border-border-soft px-3 py-[5px] text-foreground no-underline hover:bg-hover aria-[current=page]:bg-brand-soft focus-visible:relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         <span title={state} className={cn("flex items-center justify-center", tone)}><Icon size={14} aria-hidden="true" /><span className="sr-only">{state}</span></span>
         <span className="grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] items-baseline gap-1.5">
-          <span className="truncate text-xs font-[650] text-foreground" title={row.recipient}>{row.recipient}</span>
+          <span className="truncate text-xs font-[650] text-foreground" title={`To: ${row.toRecipients.join(", ")}${row.ccRecipients.length ? `; CC: ${row.ccRecipients.join(", ")}` : ""}`}>
+            <span className="sr-only">To: </span>{row.toRecipients.join(", ")}{row.ccRecipients.length > 0 && <span> · CC: {row.ccRecipients.join(", ")}</span>}
+          </span>
           <span className="truncate text-xs font-medium text-muted-foreground" title={subject}>{subject}</span>
         </span>
         <span className="flex items-center gap-[5px] text-subtle">
@@ -204,7 +206,8 @@ function SentDetail({ detail, backHref }: { detail: SentEmailDetail; backHref: s
       </div>
       <dl className="mt-4 text-[12.5px]">
         <Meta label="From">{SENDER_MAILBOX}</Meta>
-        <Meta label="To"><span className="font-semibold">{email.recipient}</span></Meta>
+        <Meta label="To"><ul className="font-semibold">{email.toRecipients.map((address) => <li key={address} className="break-all">{address}</li>)}</ul></Meta>
+        {email.ccRecipients.length > 0 && <Meta label="CC"><ul>{email.ccRecipients.map((address) => <li key={address} className="break-all">{address}</li>)}</ul></Meta>}
         <Meta label="Client"><Link href={`/clients/${detail.clientId}`} className={LINK}>{clientLabel(detail.clientName, detail.clientReference)}</Link></Meta>
         <Meta label="Workflow">{originLabel(email.origin.type)} · {detail.targetKind} <span className="font-mono text-[11px] text-subtle">{detail.targetId}</span></Meta>
         <Meta label="Staff">{detail.actorName}</Meta>

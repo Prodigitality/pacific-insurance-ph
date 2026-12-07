@@ -39,7 +39,7 @@ const listPage: SentEmailPage = {
   hasNext: false,
   messages: [ID, OTHER].map((id, index) => ({
     id, clientId: "c1", clientName: "Acme", clientReference: null, actorName: "Staff One",
-    recipient: `person${index}@example.test`, subject: `Listed subject ${index}`, targetKind: "client", targetId: "c1",
+    toRecipients: [`person${index}@example.test`, "second@example.test"], ccRecipients: ["copy@example.test"], subject: `Listed subject ${index}`, targetKind: "client", targetId: "c1",
     originType: "contact", effectiveState: "unknown", occurredAt: "2026-11-18T01:00:00.000Z", createdAt: "2026-11-18T00:00:00.000Z",
     acceptedAt: null, attachmentCount: 0, effectsPending: true, threadMismatch: false,
   })),
@@ -48,7 +48,7 @@ const listPage: SentEmailPage = {
 const detail: SentEmailDetail = {
   email: {
     origin: { type: "contact" } as SentEmailDetail["email"]["origin"],
-    id: ID, communicationId: "comm-1", state: "unknown", recipient: "person0@example.test", subject: "Detail subject",
+    id: ID, communicationId: "comm-1", state: "unknown", toRecipients: ["person0@example.test", "second@example.test"], ccRecipients: ["copy@example.test"], subject: "Detail subject",
     body: "Exact sent body", attachments: [], errorCode: null, acceptedAt: null, gmailThreadId: null,
     effectsPending: false, threadMismatch: false, canRepeat: false,
   },
@@ -73,6 +73,9 @@ describe("Sent email route", () => {
     expect(sentEmailService.detail).toHaveBeenCalledWith(ID);
     expect(html).toContain("Listed subject 1");
     expect(html).toContain("Exact sent body");
+    expect(html).toContain("second@example.test");
+    expect(html).toContain("copy@example.test");
+    expect(html).toContain(">CC<");
     expect(html).toContain("Workflow update pending");
     expect(html).toContain("Outcome unknown");
     expect(html).toContain('aria-expanded="true"');

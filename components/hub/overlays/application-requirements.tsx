@@ -17,6 +17,8 @@ import {
   type ApplicationRequirementsPayload,
 } from "@/app/(app)/applications/actions";
 import { EmailAttachmentChoices } from "@/components/email/email-attachment-choices";
+import { EmailRecipientFields } from "@/components/email/email-recipients";
+import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { EmailSendControls } from "@/components/email/email-send-controls";
 import { RecentEmailSends } from "@/components/email/recent-email-sends";
 import type { Payment } from "@/lib/repositories/payments";
@@ -223,7 +225,7 @@ function PacificCrossReplyStep({
 
 /** One recorded billing email: outcome, when, by whom, and the recipient snapshot. */
 function billingRecordLine(record: SubmissionRecord): string {
-  return `${deliveryOutcomeLabel(record.deliveryStatus)} · ${fmtWhen(record.occurredAt)}${record.senderName ? ` by ${record.senderName}` : ""}${record.recipient ? ` to ${record.recipient}` : ""}: “${record.subject ?? "(no subject)"}”`;
+  return `${deliveryOutcomeLabel(record.deliveryStatus)} · ${fmtWhen(record.occurredAt)}${record.senderName ? ` by ${record.senderName}` : ""}${record.toRecipients.length ? ` to ${record.toRecipients.join(", ")}` : ""}${record.ccRecipients.length ? ` cc ${record.ccRecipients.join(", ")}` : ""}: “${record.subject ?? "(no subject)"}”`;
 }
 
 /**
@@ -246,7 +248,10 @@ function BillingToClient({
   const firstName = payload.clientName.split(" ")[0];
   const product = payload.application.productName ?? "Pacific Cross";
   const clientId = payload.application.clientId;
-  const [recipient, setRecipient] = useState(payload.clientEmail ?? "");
+  const [recipients, setRecipients] = useState<{ toRecipients: string[]; ccRecipients: string[] }>({ toRecipients: payload.clientEmail ? [payload.clientEmail] : [], ccRecipients: [] });
+  const [recipientsValid, setRecipientsValid] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
+  const onPhaseChange = useCallback((phase: EmailSendPhase) => setSendBusy(phase.kind === "preparing" || phase.kind === "sending" || phase.kind === "checking"), []);
   const [subject, setSubject] = useState(`Your ${product} billing — ${payload.application.referenceNo ?? ""}`.trim());
   const [body, setBody] = useState(
     [
@@ -268,7 +273,7 @@ function BillingToClient({
   const history = payload.billingHistory.filter((record) => record.id !== sent?.id);
   const copy = () =>
     void navigator.clipboard
-      .writeText(`${recipient ? `To: ${recipient}\n` : ""}Subject: ${subject}\n\n${body}`)
+      .writeText(`To: ${recipients.toRecipients.join(", ")}\n${recipients.ccRecipients.length ? `Cc: ${recipients.ccRecipients.join(", ")}\n` : ""}Subject: ${subject}\n\n${body}`)
       .then(() => overlays.toast("Email copied", "Copied for reference only — sending it elsewhere does not complete this checkpoint."))
       .catch(() => overlays.toast("Couldn’t copy", "Select the text and copy it instead."));
 
@@ -290,9 +295,7 @@ function BillingToClient({
             title="Billing emails"
             onSettled={() => void onChanged()}
           />
-          <Field label="To" className="mt-3">
-            <input aria-label="Billing recipient" type="email" className={INPUT} value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="client@example.com" />
-          </Field>
+          <div className="mt-3"><EmailRecipientFields value={recipients} onChange={setRecipients} onValidityChange={setRecipientsValid} requiredTo={[]} disabled={sendBusy} /></div>
           <Field label="Subject" className="mt-3">
             <input aria-label="Billing subject" className={INPUT} value={subject} onChange={(event) => setSubject(event.target.value)} />
           </Field>
@@ -311,9 +314,10 @@ function BillingToClient({
             <Btn size="sm" onClick={copy}><I.copy size={13} /> Copy email text</Btn>
           </div>
           <EmailSendControls
-            draft={{ origin: { type: "billing", id: applicationId }, recipient, subject, body, documentIds, emailAttachments }}
-            ready={Boolean(recipient.trim() && subject.trim() && body.trim())}
-            blockedReason={recipient.trim() ? null : "Add the client’s email address."}
+            draft={{ origin: { type: "billing", id: applicationId }, ...recipients, subject, body, documentIds, emailAttachments }}
+            ready={Boolean(recipientsValid && subject.trim() && body.trim())}
+            blockedReason={recipients.toRecipients.length ? null : "Add the client’s email address."}
+            onPhaseChange={onPhaseChange}
             sendLabel="Send billing"
             onSent={() => {
               overlays.toast("Billing sent", "Accepted by Gmail. Delivery and reading are not confirmed.");

@@ -33,9 +33,11 @@ function ReviewedEmail({ view }: { view: EmailSendView }) {
     <div className="rounded-md border border-border-soft bg-surface-2 p-3.5 text-[12.5px]">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="font-semibold text-subtle">From</dt><dd className="break-all">Pacific Insurance PH &lt;{SENDER_MAILBOX}&gt;</dd>
-        <dt className="font-semibold text-subtle">To</dt><dd className="break-all font-semibold">{view.recipient}</dd>
+        <dt className="font-semibold text-subtle">To</dt><dd className="min-w-0 break-all font-semibold"><ul>{view.toRecipients.map((address) => <li key={address}>{address}</li>)}</ul></dd>
+        {view.ccRecipients.length > 0 && <><dt className="font-semibold text-subtle">CC</dt><dd className="min-w-0 break-all"><ul>{view.ccRecipients.map((address) => <li key={address}>{address}</li>)}</ul></dd></>}
         <dt className="font-semibold text-subtle">Subject</dt><dd className="break-words">{view.subject || <span className="text-subtle">(no subject)</span>}</dd>
       </dl>
+      <p className="mt-2 text-[12px] text-muted-foreground">Everyone in To and CC can see these email addresses.</p>
       <div className="mt-2.5 max-h-56 overflow-auto whitespace-pre-wrap border-t border-border-soft pt-2.5 leading-relaxed text-muted-foreground">{view.body}</div>
       <div className="mt-2.5 border-t border-border-soft pt-2.5">
         <div className="text-[11px] font-bold uppercase tracking-[0.05em] text-subtle">Attachments ({view.attachments.length})</div>
@@ -116,7 +118,7 @@ export function EmailSendControls({
     return () => { live = false; };
   }, [controller]);
 
-  useEffect(() => { controller.invalidate(currentKey); }, [controller, currentKey]);
+  useEffect(() => { controller.invalidate(ready ? currentKey : `${currentKey}:incomplete`); }, [controller, currentKey, ready]);
   useEffect(() => { onPhaseChange?.(phase); }, [phase, onPhaseChange]);
 
   if (!sender) return <p className="mt-3.5 text-[12px] text-subtle">Checking sending permission…</p>;
@@ -141,7 +143,7 @@ export function EmailSendControls({
 
       {(phase.kind === "idle" || phase.kind === "preparing") && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[11.5px] text-faint">From: {SENDER_MAILBOX}. Review shows the final recipient, content and real attachments before anything is sent.</span>
+          <span className="text-[11.5px] text-faint">From: {SENDER_MAILBOX}. Review shows the final recipients, content and real attachments before anything is sent.</span>
           <Btn variant="primary" disabled={!ready || Boolean(blockedReason) || working} title={blockedReason ?? undefined}
             onClick={() => void controller.review(draft)}>
             <I.mail size={15} /> {phase.kind === "preparing" ? "Preparing review…" : reviewLabel}
@@ -169,7 +171,7 @@ export function EmailSendControls({
             {view.state === "prepared" && (
               <>
                 <Btn variant="ghost" disabled={working} onClick={() => controller.discard()}>Edit</Btn>
-                <Btn variant="primary" disabled={working} onClick={() => void controller.send()}>
+                <Btn variant="primary" disabled={working || (!restored && !ready)} onClick={() => void controller.send()}>
                   <I.send size={15} /> {phase.kind === "sending" ? "Sending…" : sendLabel}
                 </Btn>
               </>
@@ -177,7 +179,7 @@ export function EmailSendControls({
             {view.state === "failed" && (
               <>
                 <Btn variant="ghost" disabled={working} onClick={() => controller.discard()}>Edit email</Btn>
-                {view.canRepeat && <Btn variant="primary" disabled={working || !sameContent}
+                {view.canRepeat && <Btn variant="primary" disabled={working || !sameContent || !ready}
                   title={!sameContent ? "The email changed; review it again instead." : undefined}
                   onClick={() => void controller.review(draft, view.id)}>Try again</Btn>}
               </>
@@ -191,8 +193,8 @@ export function EmailSendControls({
             )}
             {view.state === "accepted" && !view.effectsPending && view.canRepeat && (confirmCopy ? (
               <span className="flex items-center gap-2 text-[12.5px]">
-                Send the same email again to {view.recipient}?
-                <Btn size="sm" disabled={working} onClick={() => { setConfirmCopy(false); void controller.review(draft, view.id); }}>Prepare another copy</Btn>
+                Send the same email again to {view.toRecipients.join(", ")}{view.ccRecipients.length ? `; CC: ${view.ccRecipients.join(", ")}` : ""}?
+                <Btn size="sm" disabled={working || !ready || !sameContent} onClick={() => { setConfirmCopy(false); void controller.review(draft, view.id); }}>Prepare another copy</Btn>
                 <Btn size="sm" variant="ghost" onClick={() => setConfirmCopy(false)}>Cancel</Btn>
               </span>
             ) : <Btn size="sm" variant="ghost" onClick={() => setConfirmCopy(true)}>Send another copy</Btn>)}

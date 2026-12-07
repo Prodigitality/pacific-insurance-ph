@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { getSubmissionDraftAction, type SubmissionDraft } from "@/app/(app)/submissions/actions";
+import { EmailRecipientFields } from "@/components/email/email-recipients";
+import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { EmailSendControls } from "@/components/email/email-send-controls";
 import { RecentEmailSends } from "@/components/email/recent-email-sends";
 import { RequirementStatusDot } from "@/components/hub/requirement-status";
@@ -42,6 +44,10 @@ export function SubmissionStep({
   const [draft, setDraft] = useState<SubmissionDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [contactId, setContactId] = useState("");
+  const [recipients, setRecipients] = useState<{ toRecipients: string[]; ccRecipients: string[] }>({ toRecipients: [], ccRecipients: [] });
+  const [recipientsValid, setRecipientsValid] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
+  const onPhaseChange = useCallback((phase: EmailSendPhase) => setSendBusy(phase.kind === "preparing" || phase.kind === "sending" || phase.kind === "checking"), []);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [sentCount, setSentCount] = useState(0);
@@ -53,6 +59,8 @@ export function SubmissionStep({
       if (!result.ok) return setError(result.error);
       setDraft(result.data);
       setContactId(result.data.defaultContactId ?? "");
+      const selected = result.data.contacts.find((candidate) => candidate.id === result.data.defaultContactId);
+      setRecipients({ toRecipients: selected ? [selected.email] : [], ccRecipients: [] });
       setSubject(result.data.subject);
       setBody(result.data.body);
     }).catch(() => { if (active) setError("The submission could not be prepared. Reload and try again."); });
@@ -79,7 +87,7 @@ export function SubmissionStep({
       : null;
   const emailDraft: EmailDraftSeed = {
     origin: { type: "submission", kind, id, contactId },
-    recipient: contact?.email ?? "",
+    ...recipients,
     externalContactId: contact?.id,
     subject,
     body,
@@ -90,7 +98,7 @@ export function SubmissionStep({
 
   const copy = () => {
     void navigator.clipboard
-      .writeText(emailClipboardText(contact?.email ?? "", subject, body))
+      .writeText(emailClipboardText(recipients, subject, body))
       .then(() => overlays.toast("Email copied", "Copied for reference only — sending it elsewhere does not mark the submission."))
       .catch(() => overlays.toast("Couldn’t copy", "Your browser blocked clipboard access — select the text and copy it instead."));
   };
@@ -135,15 +143,20 @@ export function SubmissionStep({
           refreshKey={sentCount}
           onSettled={onSubmitted}
         />
-        <Field label="To" hint={contact ? `${contact.name}${contact.department ? ` · ${contact.department}` : ""}` : undefined}>
+        <Field label="Pacific Cross contact" hint={contact ? `${contact.name}${contact.department ? ` · ${contact.department}` : ""}` : undefined}>
           {draft.contacts.length ? (
-            <select aria-label="Recipient" className={cn(SEL, "w-full")} value={contactId} onChange={(event) => setContactId(event.target.value)}>
+            <select aria-label="Pacific Cross contact" disabled={sendBusy} className={cn(SEL, "w-full")} value={contactId} onChange={(event) => {
+              const next = draft.contacts.find((candidate) => candidate.id === event.target.value);
+              setRecipients((current) => ({ ...current, toRecipients: [...(next ? [next.email] : []), ...current.toRecipients.filter((address) => address.toLowerCase() !== contact?.email.toLowerCase() && address.toLowerCase() !== next?.email.toLowerCase())], ccRecipients: current.ccRecipients.filter((address) => address.toLowerCase() !== next?.email.toLowerCase()) }));
+              setContactId(event.target.value);
+            }}>
               {draft.contacts.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.email} — {candidate.name}</option>)}
             </select>
           ) : (
             <p className="text-[12.5px] text-red">No active Pacific Cross {kind === "application" ? "New Business" : "Claims"} contact. Add one under Officer contacts.</p>
           )}
         </Field>
+        <EmailRecipientFields value={recipients} onChange={setRecipients} onValidityChange={setRecipientsValid} requiredTo={contact ? [contact.email] : []} disabled={sendBusy} />
         <Field label="Subject">
           <input aria-label="Subject" className={INPUT} value={subject} onChange={(event) => setSubject(event.target.value)} />
         </Field>
@@ -190,8 +203,9 @@ export function SubmissionStep({
 
         <EmailSendControls
           draft={emailDraft}
-          ready={Boolean(contact && subject.trim() && body.trim())}
+          ready={Boolean(contact && recipientsValid && subject.trim() && body.trim())}
           blockedReason={blockedReason}
+          onPhaseChange={onPhaseChange}
           reviewLabel="Review submission"
           sendLabel="Send to Pacific Cross"
           onSent={submitted}

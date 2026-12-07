@@ -17,7 +17,7 @@ import { loadReviewedAttachments, resolveEmailAttachments, type AttachmentManife
 const client = { id: "c1" } as Client;
 const D1 = "11111111-1111-4111-8111-111111111111";
 const D2 = "22222222-2222-4222-8222-222222222222";
-const draft = { origin: { type: "contact" as const, clientId: "c1" }, recipient: "a@example.test", subject: "S", body: "B", documentIds: [D1, D2] };
+const draft = { origin: { type: "contact" as const, clientId: "c1" }, toRecipients: ["a@example.test"], ccRecipients: [], subject: "S", body: "B", documentIds: [D1, D2] };
 
 beforeEach(() => {
   store.objects.clear();

@@ -383,7 +383,8 @@ export async function requestProposalAction(input: {
       ? {
           origin: { type: "proposal_request", clientId: client.id },
           externalContactId: carrier.id,
-          recipient: carrier.email,
+          toRecipients: [carrier.email],
+          ccRecipients: [],
           subject: `Proposal request — ${client.productInterest ?? "product"} for ${client.fullName}`,
           body: note,
         }

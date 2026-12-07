@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildSubmissionEmail, defaultSubmissionContact, toFollowItems, zipEntryNames, type SubmissionItem } from "./submission-email";
+import { buildSubmissionEmail, defaultSubmissionContact, emailClipboardText, toFollowItems, zipEntryNames, type SubmissionItem } from "./submission-email";
 
 const item = (over: Partial<SubmissionItem>): SubmissionItem => ({
   requirementId: "r1", documentName: "Application form", appliesTo: null, status: "Verified",
@@ -30,6 +30,18 @@ describe("buildSubmissionEmail", () => {
     });
     expect(subject).toBe("Claim submission — Ana Cruz — CLM-2026-00001 — OP");
     expect(body.startsWith("Hi Claims team,")).toBe(true);
+  });
+});
+
+describe("emailClipboardText", () => {
+  it("includes the complete To and CC envelope", () => {
+    expect(emailClipboardText({ toRecipients: ["a@example.test", "b@example.test"], ccRecipients: ["c@example.test"] }, "Subject", "Body"))
+      .toBe("To: a@example.test, b@example.test\nCc: c@example.test\nSubject: Subject\n\nBody");
+  });
+
+  it("omits the CC line when the list is empty", () => {
+    expect(emailClipboardText({ toRecipients: ["a@example.test"], ccRecipients: [] }, "Subject", "Body"))
+      .toBe("To: a@example.test\nSubject: Subject\n\nBody");
   });
 });
 

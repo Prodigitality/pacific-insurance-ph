@@ -6,6 +6,7 @@ import {
   listOptionalWizardAttachmentsAction, listWizardEmailAttachmentsAction,
 } from "@/app/(app)/applications/wizard-actions";
 import { RequirementAttachmentPicker } from "@/components/documents/requirement-attachment-picker";
+import { EmailRecipientFields } from "@/components/email/email-recipients";
 import type { RequirementAttachmentSelection } from "@/lib/documents/requirement-attachment.types";
 import type { LibraryDocument } from "@/lib/repositories/document-library/document-library.entity";
 import type { EmailTemplate } from "@/lib/repositories/templates/email-template.entity";
@@ -675,7 +676,9 @@ export function Step5({
   set,
   templates,
   agentName,
-}: StepProps & { templates: EmailTemplate[]; agentName: string }) {
+  onRecipientValidityChange,
+  recipientEditedRef,
+}: StepProps & { templates: EmailTemplate[]; agentName: string; onRecipientValidityChange: (valid: boolean) => void; recipientEditedRef: { current: boolean } }) {
   // Resolves from the form, not a saved contact — the wizard has no client yet.
   const loadOptionalAttachments = useCallback(
     () => listOptionalWizardAttachmentsAction({ productName: f.productName, dob: f.dob }),
@@ -700,7 +703,6 @@ export function Step5({
       emailTemplate: name,
       emailSubject: fillTemplate(t.subject, ctx),
       emailBody: fillTemplate(t.body, ctx),
-      emailRecipient: f.emailRecipient || f.email,
       emailLibraryDocumentId: "",
       emailOptionalLibraryDocumentIds: [],
     });
@@ -711,7 +713,7 @@ export function Step5({
       <Section title="Email to review after creating">
         <Toggle
           on={f.sendEmail}
-          onToggle={() => set({ sendEmail: !f.sendEmail, emailRecipient: f.emailRecipient || f.email })}
+          onToggle={() => set({ sendEmail: !f.sendEmail, ...(!f.sendEmail && !recipientEditedRef.current && !f.emailToRecipients.length && f.email ? { emailToRecipients: [f.email] } : {}) })}
           label="Compose an email from a template to review after creating"
         />
         {f.sendEmail && (
@@ -722,7 +724,7 @@ export function Step5({
         )}
         {f.sendEmail && (
           <div className="mt-3">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-4">
               <Field label="Email template" required>
                 <select className={INPUT} value={f.emailTemplate} onChange={(e) => applyTemplate(e.target.value)}>
                   <option value="">Select…</option>
@@ -731,9 +733,7 @@ export function Step5({
                   ))}
                 </select>
               </Field>
-              <Field label="Recipient" required>
-                <input className={INPUT} type="email" value={f.emailRecipient} onChange={(e) => set({ emailRecipient: e.target.value })} placeholder="client@email.com" />
-              </Field>
+              <div id="wiz-email-recipients"><EmailRecipientFields value={{ toRecipients: f.emailToRecipients, ccRecipients: f.emailCcRecipients }} onChange={(value) => { recipientEditedRef.current = true; set({ emailToRecipients: value.toRecipients, emailCcRecipients: value.ccRecipients }); }} onValidityChange={onRecipientValidityChange} requiredTo={[]} /></div>
             </div>
             <Field label="Subject" className="mt-4">
               <input className={INPUT} value={f.emailSubject} onChange={(e) => set({ emailSubject: e.target.value })} />

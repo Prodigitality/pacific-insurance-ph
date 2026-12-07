@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowUpRight, Check, Reply } from "lucide-react";
 import { getReplyDraftAction } from "@/app/(app)/email/actions";
 import { EmailAttachmentChoices } from "@/components/email/email-attachment-choices";
+import { EmailRecipientFields } from "@/components/email/email-recipients";
 import { EmailSendControls } from "@/components/email/email-send-controls";
 import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { RecentEmailSends } from "@/components/email/recent-email-sends";
@@ -29,6 +30,8 @@ export function ReplyControl({ data, message }: { data: InboxReviewData; message
   const loadingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [locked, setLocked] = useState<{ seed: EmailDraftSeed; clientId: string } | null>(null);
+  const [recipients, setRecipients] = useState<{ toRecipients: string[]; ccRecipients: string[] }>({ toRecipients: [], ccRecipients: [] });
+  const [recipientsValid, setRecipientsValid] = useState(false);
   const [body, setBody] = useState("");
   const [documentIds, setDocumentIds] = useState<string[]>([]);
   const [emailAttachments, setEmailAttachments] = useState<EmailOriginal[]>([]);
@@ -56,6 +59,7 @@ export function ReplyControl({ data, message }: { data: InboxReviewData; message
       const result = await getReplyDraftAction(message.id);
       if (!result.ok) { setError(result.error); return; }
       setLocked({ seed: result.data.draft, clientId: result.data.clientId });
+      setRecipients({ toRecipients: result.data.draft.toRecipients, ccRecipients: result.data.draft.ccRecipients });
       requestAnimationFrame(() => bodyRef.current?.focus());
     } catch {
       setError("The reply could not be prepared. Check your connection and try again.");
@@ -88,7 +92,7 @@ export function ReplyControl({ data, message }: { data: InboxReviewData; message
   const clientId = locked?.clientId ?? message.clientId;
   const draft: EmailDraftSeed | null = locked ? {
     origin: { type: "reply", messageId: message.id },
-    recipient: locked.seed.recipient,
+    ...recipients,
     subject: locked.seed.subject,
     body,
     documentIds,
@@ -113,14 +117,14 @@ export function ReplyControl({ data, message }: { data: InboxReviewData; message
     </div>}
     {open && !error && loading && <p role="status" className="mt-3 text-xs text-muted-foreground">Loading the original sender and thread from Gmail…</p>}
     {open && draft && !error && <div className="mt-4 space-y-3">
+      <EmailRecipientFields value={recipients} onChange={setRecipients} onValidityChange={setRecipientsValid} requiredTo={locked?.seed.toRecipients.slice(0, 1) ?? []} disabled={busy} />
       <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-md border border-border bg-card p-3 text-xs leading-relaxed">
-        <dt className="text-subtle">To</dt><dd className="break-words font-semibold">{draft.recipient}</dd>
         <dt className="text-subtle">Subject</dt><dd className="break-words">{draft.subject || <span className="text-muted-foreground">(No subject)</span>}</dd>
       </dl>
-      <p className="text-[11px] leading-relaxed text-subtle">Recipient and subject match the original so the reply stays in its thread. To write to someone else or change the subject, start a new email from the client instead.</p>
+      <p className="text-[11px] leading-relaxed text-subtle">The original sender and subject are required to keep the reply in its thread. You can add recipients.</p>
       <label className="block text-xs font-semibold">Reply<textarea ref={bodyRef} value={body} onChange={(event) => setBody(event.target.value)} rows={8} disabled={busy} className={`${INPUT} mt-1.5 min-h-[160px] resize-y leading-relaxed`} placeholder="Write your reply. The original message is not quoted automatically." /></label>
       {clientId && <EmailAttachmentChoices clientId={clientId} documentIds={documentIds} onDocumentIds={setDocumentIds} emailAttachments={emailAttachments} onEmailAttachments={setEmailAttachments} />}
-      <EmailSendControls draft={draft} ready={body.trim().length > 0} sendLabel="Send reply" reviewLabel="Review reply" onSent={onSent} onPhaseChange={onPhaseChange} />
+      <EmailSendControls draft={draft} ready={recipientsValid && body.trim().length > 0} sendLabel="Send reply" reviewLabel="Review reply" onSent={onSent} onPhaseChange={onPhaseChange} />
       <div><button type="button" onClick={closeReply} disabled={busy} className={SECONDARY_BUTTON}>Close reply</button></div>
     </div>}
     {clientId && <div className="mt-4"><RecentEmailSends clientId={clientId} replyToMessageId={message.id} title="Replies" refreshKey={refreshKey} /></div>}

@@ -114,7 +114,7 @@ export function EngageDrawer({
           initialTemplate={cfg.tpl}
           initialDraft={initialDraft}
           onSent={(view) => {
-            overlays.toast("Email sent", `Accepted by Gmail for ${view.recipient}. Delivery and reading are not confirmed.`);
+            overlays.toast("Email sent", `Accepted by Gmail for ${view.toRecipients.join(", ")}. Delivery and reading are not confirmed.`);
             // Close first: the provider holds one overlay, so a caller opening the next workflow must win.
             if (view.advance) overlays.openAdvanceLead(view.advance);
             else onClose();

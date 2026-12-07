@@ -5,6 +5,8 @@ import { useCallback, useId, useMemo, useState } from "react";
 
 import { listOptionalLibraryDocumentsAction } from "@/app/(app)/clients/engage-actions";
 import { EmailAttachmentChoices } from "@/components/email/email-attachment-choices";
+import { EmailRecipientFields } from "@/components/email/email-recipients";
+import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { EmailSendControls } from "@/components/email/email-send-controls";
 import {
   SENDER_MAILBOX,
@@ -87,7 +89,10 @@ export function EmailForm({
 
   // A workflow draft keeps its own template (or none); the drawer's default applies only to fresh emails.
   const [tpl, setTpl] = useState(initialDraft ? initialDraft.templateName ?? "" : initialTemplate ?? "");
-  const [recipient, setRecipient] = useState(initialDraft?.recipient ?? target.email ?? "");
+  const [recipients, setRecipients] = useState(() => ({ toRecipients: initialDraft?.toRecipients ?? (target.email ? [target.email] : []), ccRecipients: initialDraft?.ccRecipients ?? [] }));
+  const [recipientsValid, setRecipientsValid] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
+  const onPhaseChange = useCallback((phase: EmailSendPhase) => setSendBusy(phase.kind === "preparing" || phase.kind === "sending" || phase.kind === "checking"), []);
   const [subject, setSubject] = useState(initialDraft?.subject ?? "");
   const [body, setBody] = useState(initialDraft?.body ?? "");
   // Named "required" so `grep requiredLibraryDocumentId` enumerates every read of
@@ -140,17 +145,17 @@ export function EmailForm({
   );
 
   const needsRequired = templateNeedsLibraryAttachment(tpl);
-  const ready = !!recipient.trim() && !!subject.trim() && (!needsRequired || !!requiredLibraryDocumentId);
   const recipientHintId = useId();
-  const recipientHint = missingRecipientHint({ recipient, contactEmail: target.email, contactName: target.name, locked: recipientLocked });
+  const ready = recipientsValid && !!subject.trim() && (!needsRequired || !!requiredLibraryDocumentId);
   // The renewal reminder is where the carrier's notice is attached, by upload or from a linked Inbox email.
   const renewalNotice = tpl === RENEWAL_REMINDER_TEMPLATE;
+  const recipientHint = missingRecipientHint({ toRecipients: recipients.toRecipients, contactEmail: target.email, contactName: target.name, locked: recipientLocked });
 
   const draft = useMemo<EmailDraftSeed>(
     () => ({
       origin,
-      recipient,
       subject,
+      ...recipients,
       body,
       ...(tpl ? { templateName: tpl } : {}),
       ...(externalContactId ? { externalContactId } : {}),
@@ -159,9 +164,8 @@ export function EmailForm({
       documentIds,
       emailAttachments,
     }),
-    [origin, recipient, subject, body, tpl, externalContactId, requiredLibraryDocumentId, optionalLibraryDocumentIds, documentIds, emailAttachments],
+    [origin, recipients, subject, body, tpl, externalContactId, requiredLibraryDocumentId, optionalLibraryDocumentIds, documentIds, emailAttachments],
   );
-
   const handleSent = useCallback((view: EmailSendView) => {
     router.refresh();
     onSent(view);
@@ -171,22 +175,15 @@ export function EmailForm({
   const attachmentCount = (requiredLibraryDocumentId ? 1 : 0) + optionalLibraryDocumentIds.length + documentIds.length + emailAttachments.length;
 
   const headerFields = (
-    <div className="grid grid-cols-2 gap-3.5">
+    <div className="space-y-3.5">
       <Field label="Template" required>
         <select className={INPUT} value={tpl} onChange={(e) => applyTemplate(e.target.value)}>
           <option value="">Select…</option>
-          {templates.map((t) => (
-            <option key={t.id}>{t.name}</option>
-          ))}
+          {templates.map((t) => <option key={t.id}>{t.name}</option>)}
         </select>
       </Field>
       <div>
-        <Field label="Recipient" required>
-          <input className={INPUT} type="email" value={recipient} readOnly={recipientLocked}
-            title={recipientLocked ? "Sent to the selected Pacific Cross contact." : undefined}
-            aria-describedby={recipientHint ? recipientHintId : undefined}
-            onChange={(e) => setRecipient(e.target.value)} placeholder="name@email.com" />
-        </Field>
+        <EmailRecipientFields value={recipients} onChange={setRecipients} onValidityChange={setRecipientsValid} requiredTo={recipientLocked ? initialDraft?.toRecipients.slice(0, 1) ?? [] : []} disabled={sendBusy} />
         {recipientHint && <p id={recipientHintId} role="status" className="mt-1 flex items-center gap-1 text-[11.5px] font-semibold text-amber"><I.alertTri size={12} aria-hidden className="shrink-0" /> {recipientHint}</p>}
       </div>
     </div>
@@ -231,7 +228,8 @@ export function EmailForm({
     <div className="overflow-hidden rounded-lg border border-border-strong bg-card shadow-sm">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-b border-border-soft bg-surface-2 px-4 py-3 text-[12px]">
         <dt className="text-subtle">From</dt><dd className="break-all">Pacific Insurance PH &lt;{SENDER_MAILBOX}&gt;</dd>
-        <dt className="text-subtle">To</dt><dd className="break-all font-semibold">{recipient || target.name}</dd>
+        <dt className="text-subtle">To</dt><dd className="break-all font-semibold">{recipients.toRecipients.join(", ") || target.name}</dd>
+        {recipients.ccRecipients.length > 0 && <><dt className="text-subtle">Cc</dt><dd className="break-all">{recipients.ccRecipients.join(", ")}</dd></>}
         <dt className="text-subtle">Subject</dt><dd className="break-words font-semibold">{subject || <span className="font-normal text-subtle">(no subject)</span>}</dd>
         <dt className="text-subtle">Files</dt><dd>{attachmentCount ? `${attachmentCount} attached` : "None"}</dd>
       </dl>
@@ -247,7 +245,7 @@ export function EmailForm({
       </div>
     </div>
   ) : null;
-  const sendControls = <EmailSendControls draft={draft} ready={ready} onSent={handleSent} />;
+  const sendControls = <EmailSendControls draft={draft} ready={ready} onSent={handleSent} onPhaseChange={onPhaseChange} />;
 
   // Write and Preview share one box, so the preview never adds a second long block to scroll past.
   return (

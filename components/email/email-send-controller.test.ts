@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { EmailDraftSeed, EmailSendView } from "@/lib/communications/outbound-email.types";
 import { draftKey, EmailSendController, type EmailSendApi, type IntentStore } from "./email-send-controller";
 
-const draft: EmailDraftSeed = { origin: { type: "contact", clientId: "c1" }, recipient: "a@example.test", subject: "S", body: "B" };
+const draft: EmailDraftSeed = { origin: { type: "contact", clientId: "c1" }, toRecipients: ["a@example.test"], ccRecipients: [], subject: "S", body: "B" };
 
 function view(overrides: Partial<EmailSendView> = {}): EmailSendView {
   return {
-    origin: draft.origin, id: "intent-1", communicationId: "comm", state: "prepared", recipient: "a@example.test", subject: "S", body: "B",
+    origin: draft.origin, id: "intent-1", communicationId: "comm", state: "prepared", toRecipients: ["a@example.test"], ccRecipients: [], subject: "S", body: "B",
     attachments: [], errorCode: null, acceptedAt: null, gmailThreadId: null, effectsPending: false, threadMismatch: false, canRepeat: false,
     ...overrides,
   };
@@ -90,6 +90,31 @@ describe("EmailSendController", () => {
     controller.invalidate(draftKey({ ...draft, body: "edited" }));
     expect(controller.getPhase()).toMatchObject({ kind: "idle" });
     expect(store.data.size).toBe(0);
+  });
+
+  it.each([
+    { toRecipients: ["a@example.test", "b@example.test"] },
+    { ccRecipients: ["c@example.test"] },
+  ])("invalidates review for recipient membership edits: %j", async (change) => {
+    const sendApi = api();
+    const controller = new EmailSendController(sendApi, memoryStore(), () => "intent-1");
+    await controller.init("actor", draft.origin);
+    await controller.review(draft);
+    controller.invalidate(draftKey({ ...draft, ...change }));
+    await controller.send();
+    expect(controller.getPhase()).toMatchObject({ kind: "idle" });
+    expect(sendApi.send).not.toHaveBeenCalled();
+  });
+
+  it("serializes the full reviewed envelope and dispatches only its immutable intent", async () => {
+    const sendApi = api();
+    const controller = new EmailSendController(sendApi, memoryStore(), () => "intent-1");
+    const envelope = { ...draft, toRecipients: ["a@example.test", "b@example.test"], ccRecipients: ["c@example.test"] };
+    await controller.init("actor", draft.origin);
+    await controller.review(envelope);
+    expect(sendApi.prepare).toHaveBeenCalledWith({ intentId: "intent-1", draft: envelope });
+    await controller.send();
+    expect(sendApi.send).toHaveBeenCalledExactlyOnceWith("intent-1");
   });
 
   it("fires onSent once, only for an acceptance with completed effects started in this mount", async () => {

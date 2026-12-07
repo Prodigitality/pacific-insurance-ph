@@ -1,3 +1,5 @@
+import type { EmailRecipients } from "@/lib/communications/email-recipients";
+
 export type RenewalRuleKey = "notice_received" | "client_reminder" | "missing_notice" | "missing_notice_follow_up" | "premium_breakdown";
 /** `notice_request_sent_date`: the day this cycle's carrier notice request was sent; follow-up only. */
 export type RenewalDateBasis = "renewal_due_date" | "notice_received_date" | "notice_request_sent_date";
@@ -15,7 +17,7 @@ export interface RenewalEmailRule {
 }
 export type RenewalEmailRuleUpdate = Pick<RenewalEmailRule, "dateBasis" | "offsetDays" | "externalContactId" | "templateId" | "active">;
 
-export interface RenewalEmailDraft {
+export interface RenewalEmailDraft extends EmailRecipients {
   id: string;
   taskId: string;
   renewalId: string;
@@ -23,7 +25,6 @@ export interface RenewalEmailDraft {
   policyId: string;
   ruleName: string;
   dueDate: string;
-  recipientEmail: string | null;
   externalContactId: string | null;
   subject: string;
   body: string;
@@ -35,8 +36,7 @@ export interface RenewalEmailDraft {
   outboundMessageId: string | null;
   updatedAt: string;
 }
-export interface RenewalEmailDraftEdit {
-  recipientEmail: string;
+export interface RenewalEmailDraftEdit extends EmailRecipients {
   subject: string;
   body: string;
   /** Optimistic revision: stale forms must not overwrite another staff member. */

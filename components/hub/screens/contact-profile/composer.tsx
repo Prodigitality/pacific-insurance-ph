@@ -98,7 +98,7 @@ export function ContactComposer({
       initialTemplate={initialEmailTemplate}
       initialDraft={initialEmailDraft}
       onSent={(view) => {
-        toast("Email sent", `Accepted by Gmail for ${view.recipient}. Delivery and reading are not confirmed.`);
+        toast("Email sent", `Accepted by Gmail for ${view.toRecipients.join(", ")}. Delivery and reading are not confirmed.`);
         onEmailSent?.(view);
         if (view.advance) onAdvanceSuggestion(view.advance);
       }}

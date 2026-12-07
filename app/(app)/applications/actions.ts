@@ -333,7 +333,8 @@ export async function getMissingDocumentsDraftAction(applicationId: string): Pro
         outstanding: missing.length,
         draft: {
           origin: { type: "application_missing", id: application.id },
-          recipient: client.email ?? "",
+          toRecipients: client.email ? [client.email] : [],
+          ccRecipients: [],
           subject,
           body,
           templateName: template.name,

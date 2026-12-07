@@ -34,6 +34,7 @@ import type { Json } from "@/lib/supabase/types";
 import { attachmentRequirement, type RequiredLibraryType } from "@/lib/communications/email-attachments";
 import { outboundEmailErrorMessage, requireEmailSender } from "@/lib/communications/outbound-email";
 import type { EmailDraftSeed } from "@/lib/communications/outbound-email.types";
+import { normalizeEmailRecipients } from "@/lib/communications/email-recipients";
 import type { ChecklistItem, WizardForm } from "@/components/hub/overlays/wizard/wizard-data";
 import { ageFromDob, categoryForProduct, emptyWizardForm, initialiseFamilySizeSuggestion, isFlexiShieldProduct, parseAmount, uniquePlanPreferenceMatch } from "@/components/hub/overlays/wizard/wizard-data";
 import { healthWizardRequirements, persistedDependentSubjects, questionnaireSubject, travelWizardRequirements, type WizardRequirement } from "@/components/hub/overlays/wizard/wizard-requirements";
@@ -524,7 +525,8 @@ export async function getDraftResumeAction(
     const client = await getClientsRepository().findById(draft.clientId);
     if (!client) return { ok: false, error: "The contact for this application draft no longer exists." };
 
-    const saved = draft.wizardState as Partial<WizardForm>;
+    const { emailRecipient: legacyRecipient, ...savedState } = draft.wizardState;
+    const saved = savedState as Partial<WizardForm>;
     const { data: productRows, error: productError } = await getSupabaseAdmin()
       .from("product_versions")
       .select("id, product:products (name, category, status), plan_options (id, plan_name, coverage_tier, plan_family, status)")
@@ -620,7 +622,13 @@ export async function getDraftResumeAction(
         beneficiaryRelationship: "", beneficiaryContact: "",
       }];
     }
-    if (!hasSavedValue(saved.emailRecipient) && form.email) form.emailRecipient = form.email;
+    // A saved empty array is an intentional edit, not a request to restore the client's address.
+    form.emailToRecipients = Array.isArray(saved.emailToRecipients)
+      ? saved.emailToRecipients
+      : typeof legacyRecipient === "string"
+        ? (legacyRecipient.trim() ? [legacyRecipient] : [])
+        : (form.email ? [form.email] : []);
+    form.emailCcRecipients = Array.isArray(saved.emailCcRecipients) ? saved.emailCcRecipients : [];
 
     const requirements = await getApplicationRequirementsRepository().listByApplication(draft.id);
     let requirementPreview: DraftResumePayload["requirementPreview"] = null;
@@ -1204,7 +1212,8 @@ function wizardEmailDraft(ctx: WizardCreateContext): EmailDraftSeed {
     .filter((id) => id && id !== requiredLibraryDocumentId);
   return {
     origin: { type: "contact", clientId: resolvedClientId, ...(record ? { record } : {}) },
-    recipient: (form.emailRecipient || form.email || "").trim(),
+    toRecipients: form.emailToRecipients,
+    ccRecipients: form.emailCcRecipients,
     subject: form.emailSubject || `Your ${form.productName || "insurance"} application`,
     body: form.emailBody,
     ...(form.emailTemplate ? { templateName: form.emailTemplate } : {}),
@@ -1244,8 +1253,20 @@ export async function createFromWizardAction(
   options?: { confirmedSkip?: boolean },
 ): Promise<ActionResult<WizardResult>> {
   const actor = await getActor();
+  if ("emailRecipient" in form || !Array.isArray(form.emailToRecipients) || !Array.isArray(form.emailCcRecipients) ||
+      !form.emailToRecipients.every((value) => typeof value === "string") ||
+      !form.emailCcRecipients.every((value) => typeof value === "string")) {
+    return { ok: false, error: "Email recipients changed. Reload the wizard and review its To and CC recipients before saving." };
+  }
 
   try {
+    if (mode !== "draft" && form.sendEmail) {
+      const recipients = normalizeEmailRecipients({
+        toRecipients: form.emailToRecipients,
+        ccRecipients: form.emailCcRecipients,
+      });
+      form = { ...form, emailToRecipients: recipients.toRecipients, emailCcRecipients: recipients.ccRecipients };
+    }
     const selection = await validateCatalogSelection({
       productVersionId: form.productVersionId, planOptionId: form.planOptionId,
       selectVariant: form.selectVariant, completing: mode !== "draft", requireHealthPlan: true,

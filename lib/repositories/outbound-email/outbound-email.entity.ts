@@ -1,9 +1,10 @@
 import type { AttachmentManifestEntry } from "@/lib/communications/email-attachments";
+import type { EmailRecipients } from "@/lib/communications/email-recipients";
 import type { EmailOrigin, EmailSendState } from "@/lib/communications/outbound-email.types";
 import type { InboxTargetKind } from "@/lib/repositories/inbox/inbox.entity";
 
 /** Private ledger row. Never serialize: carries the dispatch token and storage paths. */
-export interface OutboundEmail {
+export interface OutboundEmail extends EmailRecipients {
   id: string;
   communicationId: string;
   preparedBy: string;
@@ -13,7 +14,6 @@ export interface OutboundEmail {
   clientId: string;
   origin: EmailOrigin;
   sourceKey: string;
-  recipientEmail: string;
   subject: string;
   body: string;
   templateName: string | null;
@@ -43,13 +43,12 @@ export interface OutboundEmail {
 }
 
 /** Server-normalized prepare payload; SQL derives actor, state, generation, Date and RFC ID. */
-export interface PrepareOutboundInput {
+export interface PrepareOutboundInput extends EmailRecipients {
   id: string;
   origin: EmailOrigin;
   clientId: string;
   targetKind: InboxTargetKind;
   targetId: string;
-  recipient: string;
   subject: string;
   body: string;
   summary: string;

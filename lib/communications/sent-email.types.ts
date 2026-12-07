@@ -1,6 +1,7 @@
 /** Isomorphic Email → Sent wire types and URL contract: safe for client components. */
 
 import type { EmailOrigin, EmailSendState, EmailSendView } from "./outbound-email.types";
+import type { EmailRecipients } from "./email-recipients";
 
 export const SENT_EMAIL_PATH = "/inbox/sent";
 export const SENT_EMAIL_PAGE_SIZE = 50;
@@ -55,13 +56,12 @@ export interface SentEmailFilters {
 
 export const DEFAULT_SENT_EMAIL_FILTERS: SentEmailFilters = { query: "", status: "sent", from: null, to: null, page: 1 };
 
-export interface SentEmailSummary {
+export interface SentEmailSummary extends EmailRecipients {
   id: string;
   clientId: string;
   clientName: string;
   clientReference: string | null;
   actorName: string;
-  recipient: string;
   subject: string;
   targetKind: string;
   targetId: string;

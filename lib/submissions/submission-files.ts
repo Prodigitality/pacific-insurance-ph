@@ -95,10 +95,10 @@ export async function listCommunicationRecords(input: {
   summaryPrefix: string;
   direction?: "Inbound" | "Outbound";
 }): Promise<SubmissionRecord[]> {
-  type LedgerRecipient = { recipient_email: string; dispatch_started_at: string | null };
+  type LedgerRecipient = { to_recipients: string[]; cc_recipients: string[]; dispatch_started_at: string | null };
   let query = getSupabaseAdmin()
     .from("communications")
-    .select("id, occurred_at, created_at, subject, notes, summary, delivery_status, external_contact_id, external_contacts (name, email), users:related_user_id (full_name), gmail_outbound_messages!gmail_outbound_messages_communication_id_fkey (recipient_email, dispatch_started_at)")
+    .select("id, occurred_at, created_at, subject, notes, summary, delivery_status, external_contact_id, external_contacts (name, email), users:related_user_id (full_name), gmail_outbound_messages!gmail_outbound_messages_communication_id_fkey (to_recipients, cc_recipients, dispatch_started_at)")
     .eq(input.kind === "application" ? "application_id" : "claim_id", input.id)
     .like("summary", `${input.summaryPrefix}%`);
   if (input.direction) query = query.eq("direction", input.direction);
@@ -123,7 +123,8 @@ export async function listCommunicationRecords(input: {
       body: row.notes,
       summary: row.summary,
       deliveryStatus: stale ? "unknown" : row.delivery_status,
-      recipient: ledger?.recipient_email ?? null,
+      toRecipients: ledger?.to_recipients ?? [],
+      ccRecipients: ledger?.cc_recipients ?? [],
       contactId: row.external_contact_id,
       contactName: row.external_contacts?.name ?? null,
       contactEmail: row.external_contacts?.email ?? null,

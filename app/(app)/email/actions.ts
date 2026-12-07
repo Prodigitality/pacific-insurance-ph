@@ -8,6 +8,10 @@ import type { EmailDocumentOption, EmailDraftSeed, EmailSendView, PrepareEmailIn
 import { getReplyDraft } from "@/lib/gmail/reply";
 import { getDocumentsRepository } from "@/lib/repositories/documents";
 import { isCommissionVoucher } from "@/lib/commissions/voucher";
+import { getAgentScope } from "@/lib/auth/agent-scope";
+import { getClientsRepository } from "@/lib/repositories/clients";
+import { getExternalContactsRepository } from "@/lib/repositories/external-contacts";
+import { isValidMailboxAddress, type EmailRecipientOption } from "@/lib/communications/email-recipients";
 
 /**
  * Staff-reviewed Gmail sending. Every action re-derives the active sender from the session
@@ -76,6 +80,35 @@ export async function getReplyDraftAction(messageId: string): Promise<ActionResu
   try {
     await requireEmailSender();
     const reply = await getReplyDraft(messageId);
-    return { ok: true, data: { clientId: reply.clientId, draft: { origin: { type: "reply", messageId: reply.messageId }, recipient: reply.recipient, subject: reply.subject, body: "" } } };
+    return { ok: true, data: { clientId: reply.clientId, draft: { origin: { type: "reply", messageId: reply.messageId }, toRecipients: [reply.recipient], ccRecipients: [], subject: reply.subject, body: "" } } };
+  } catch (error) { return { ok: false, error: outboundEmailErrorMessage(error) }; }
+}
+
+/** Address-only suggestions from the actor's authorized active contact book. */
+export async function searchEmailRecipientsAction(query: string): Promise<ActionResult<EmailRecipientOption[]>> {
+  try {
+    await requireEmailSender();
+    const term = query.trim().slice(0, 100);
+    if (!term) return { ok: true, data: [] };
+    const [clients, contacts] = await Promise.all([
+      getClientsRepository().search(term, 8, { includeArchived: false, ownerUserId: await getAgentScope() }),
+      getExternalContactsRepository().list({ status: "Active" }),
+    ]);
+    const needle = term.toLowerCase();
+    const options: EmailRecipientOption[] = [];
+    const seen = new Set<string>();
+    for (const source of [
+      clients.filter((client) => client.status === "Active").slice(0, 8).map((client) => ({ email: client.email, label: client.fullName, kind: "client" as const })),
+      contacts.filter((contact) => contact.status === "Active" && `${contact.name} ${contact.email ?? ""}`.toLowerCase().includes(needle))
+        .slice(0, 8).map((contact) => ({ email: contact.email, label: contact.name, kind: "external" as const })),
+    ]) {
+      for (const option of source) {
+        const email = option.email?.trim().toLowerCase();
+        if (!email || !isValidMailboxAddress(email) || seen.has(email)) continue;
+        seen.add(email);
+        options.push({ email, label: option.label, kind: option.kind });
+      }
+    }
+    return { ok: true, data: options };
   } catch (error) { return { ok: false, error: outboundEmailErrorMessage(error) }; }
 }

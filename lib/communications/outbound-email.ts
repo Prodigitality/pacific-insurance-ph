@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import addressparser from "nodemailer/lib/addressparser";
 
 import { nextLeadStage } from "@/components/hub/lead-config";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -32,6 +33,7 @@ import {
   EmailAttachmentError, loadReviewedAttachments, resolveEmailAttachments,
   type AttachmentContext, type AttachmentManifestEntry, type LoadedAttachment,
 } from "./email-attachments";
+import { EmailRecipientsError, isValidMailboxAddress, normalizeEmailRecipients, type EmailRecipients } from "./email-recipients";
 import {
   displayedSendState, EMAIL_SEND_ERROR_MESSAGES, SENDER_MAILBOX,
   type EmailDraftSeed, type EmailOrigin, type EmailSendView, type LeadAdvanceSuggestion, type PrepareEmailInput,
@@ -57,6 +59,8 @@ const REPOSITORY_MESSAGES: Record<string, string> = {
   outbound_forbidden: "Only active Admin and Staff accounts can send email from the agency mailbox.",
   outbound_connection: "Gmail sending is not connected. An Admin must reconnect admin@pacificinsuranceph.com.",
   outbound_intent_conflict: "This email changed after it was prepared. Review it again before sending.",
+  outbound_required_recipient: "Keep the selected Pacific Cross officer or original sender/Reply-To in To. Reload and review the required recipient.",
+  outbound_recipients_reload_required: "This email uses an older recipient format. Reload it and review all To and CC recipients before sending.",
   outbound_repeat_invalid: "This email cannot be sent again from here. Check its current status.",
   outbound_record_unavailable: "The record for this email is no longer available.",
   outbound_no_outstanding: "There are no outstanding required documents to request.",
@@ -75,7 +79,7 @@ const REPOSITORY_MESSAGES: Record<string, string> = {
 /** Maps any failure to a sanitized, staff-facing message. */
 export function outboundEmailErrorMessage(error: unknown): string {
   if (error instanceof OutboundEmailError || error instanceof EmailAttachmentError || error instanceof OutboundMimeError
-    || error instanceof InboxReviewError || error instanceof GmailAuthorizationError) return error.message;
+    || error instanceof EmailRecipientsError || error instanceof InboxReviewError || error instanceof GmailAuthorizationError) return error.message;
   if (error instanceof RepositoryError && error.code && REPOSITORY_MESSAGES[error.code]) return REPOSITORY_MESSAGES[error.code];
   return "The email could not be processed. Nothing new was sent; check its status before trying again.";
 }
@@ -95,11 +99,11 @@ export async function requireEmailSender(): Promise<User> {
 
 interface ResolvedOrigin {
   client: Client;
-  origin: EmailOrigin;
+  origin: EmailOrigin & { requiredToRecipient?: string };
   targetKind: InboxTargetKind;
   targetId: string;
   summary: string;
-  recipient: string;
+  requiredTo: string | null;
   subject: string;
   externalContactId: string | null;
   inReplyTo: string | null;
@@ -133,7 +137,7 @@ function requireUuid(...ids: (string | undefined)[]): void {
 async function resolveOrigin(draft: EmailDraftSeed): Promise<ResolvedOrigin> {
   const origin = draft.origin;
   const base = {
-    origin, recipient: draft.recipient, subject: draft.subject, externalContactId: draft.externalContactId || null,
+    origin, requiredTo: null as string | null, subject: draft.subject, externalContactId: draft.externalContactId || null,
     inReplyTo: null, references: [] as string[], requestedThreadId: null, googleSubject: null, draft,
   };
   switch (origin?.type) {
@@ -193,7 +197,7 @@ async function resolveOrigin(draft: EmailDraftSeed): Promise<ResolvedOrigin> {
       for (const { documentId, entry } of zipEntryNames(source.items)) if (!overrides.has(documentId)) overrides.set(documentId, entry);
       return {
         ...base, client: await requireClient(source.clientId), targetKind: origin.kind, targetId: origin.id,
-        recipient: contact.email, externalContactId: contact.id,
+        requiredTo: contact.email, externalContactId: contact.id,
         summary: `${SUBMISSION_SUMMARY_PREFIX} (${contact.email}) with ${plural(overrides.size, "file")}`,
         // Server-derived package: the exact checklist originals, nothing chosen by the browser.
         draft: { ...draft, requiredLibraryDocumentId: undefined, optionalLibraryDocumentIds: [], emailAttachments: [], documentIds: [...overrides.keys()] },
@@ -207,7 +211,7 @@ async function resolveOrigin(draft: EmailDraftSeed): Promise<ResolvedOrigin> {
       if (!contact || contact.status !== "Active" || contact.department !== "New Business" || !contact.email) {
         throw new OutboundEmailError("Choose an active Pacific Cross contact with an email address.");
       }
-      return { ...base, client, targetKind: "client", targetId: client.id, recipient: contact.email, externalContactId: contact.id,
+      return { ...base, client, targetKind: "client", targetId: client.id, requiredTo: contact.email, externalContactId: contact.id,
         summary: `Proposal request sent to ${contact.email} (Pacific Cross)` };
     }
     case "proposal_delivery": {
@@ -232,8 +236,9 @@ async function resolveOrigin(draft: EmailDraftSeed): Promise<ResolvedOrigin> {
       const reply = await getReplyDraft(origin.messageId);
       return {
         ...base, client: await requireClient(reply.clientId), targetKind: reply.targetKind, targetId: reply.targetId,
-        // Recipient and subject are locked to the original; changing them requires a new composition.
-        recipient: reply.recipient, subject: reply.subject, externalContactId: null,
+        // Rebuild the origin: browser-supplied protected-recipient metadata is never trusted.
+        origin: { type: "reply", messageId: origin.messageId, requiredToRecipient: reply.recipient },
+        requiredTo: reply.recipient, subject: reply.subject, externalContactId: null,
         inReplyTo: reply.inReplyTo, references: reply.references, requestedThreadId: reply.threadId, googleSubject: reply.googleSubject,
         summary: "Reply to incoming Gmail correspondence",
       };
@@ -255,14 +260,20 @@ function stable(value: unknown): string {
 }
 
 /** Stable content identity: excludes optimistic-concurrency fields, actors, timestamps and random IDs. */
-export function outboundPayloadHash(input: {
-  origin: EmailOrigin; clientId: string; targetKind: string; targetId: string; recipient: string; subject: string; body: string;
+export function outboundPayloadHash(input: EmailRecipients & {
+  origin: EmailOrigin; clientId: string; targetKind: string; targetId: string; subject: string; body: string;
   templateName: string | null; externalContactId: string | null; inReplyTo: string | null; references: string[];
   requestedThreadId: string | null; attachments: AttachmentManifestEntry[];
 }): string {
-  const origin = input.origin.type === "renewal_draft" ? { type: input.origin.type, id: input.origin.id } : input.origin;
+  const origin = input.origin.type === "renewal_draft" ? { type: input.origin.type, id: input.origin.id }
+    : input.origin.type === "reply" ? { type: input.origin.type, messageId: input.origin.messageId } : input.origin;
+  const { toRecipients, ccRecipients, ...content } = input;
+  // Preserve persisted singleton identities, including retries of historical rows.
+  const envelope = toRecipients.length === 1 && ccRecipients.length === 0
+    ? { recipient: toRecipients[0] }
+    : { toRecipients: [...toRecipients].sort(), ccRecipients: [...ccRecipients].sort() };
   return createHash("sha256").update(stable({
-    ...input, origin, sender: SENDER_MAILBOX,
+    ...content, ...envelope, origin, sender: SENDER_MAILBOX,
     attachments: input.attachments.map(({ source, fileName, mimeType, size, sha256, required }) => ({ source, fileName, mimeType, size, sha256, required: required ?? false })),
   }), "utf8").digest("hex");
 }
@@ -290,7 +301,8 @@ export function toEmailSendView(row: OutboundEmail, now = Date.now(), notice?: s
     origin: row.origin,
     communicationId: row.communicationId,
     state,
-    recipient: row.recipientEmail,
+    toRecipients: row.toRecipients,
+    ccRecipients: row.ccRecipients,
     subject: row.subject,
     body: row.body,
     attachments: row.attachments.map(({ fileName, mimeType, size }) => ({ fileName, mimeType, size })),
@@ -355,13 +367,76 @@ function normalizeBody(body: string): string {
 function selectionFromManifest(row: OutboundEmail): EmailDraftSeed {
   const required = row.attachments.find((entry) => entry.required && entry.source.type === "library");
   return {
-    origin: row.origin, recipient: row.recipientEmail, subject: row.subject, body: row.body,
+    origin: row.origin, toRecipients: row.toRecipients, ccRecipients: row.ccRecipients, subject: row.subject, body: row.body,
     templateName: row.templateName ?? undefined, externalContactId: row.externalContactId ?? undefined,
     requiredLibraryDocumentId: required?.source.type === "library" ? required.source.id : undefined,
     optionalLibraryDocumentIds: row.attachments.flatMap((entry) => entry.source.type === "library" && !entry.required ? [entry.source.id] : []),
     documentIds: row.attachments.flatMap((entry) => entry.source.type === "document" ? [entry.source.id] : []),
     emailAttachments: row.attachments.flatMap((entry) => entry.source.type === "email" ? [{ messageId: entry.source.messageId, partId: entry.source.partId }] : []),
   };
+}
+
+/** Never inserts a protected recipient: membership must have been explicitly reviewed. */
+function recipientsForOrigin(draft: EmailRecipients, requiredTo: string | null): EmailRecipients {
+  const recipients = normalizeEmailRecipients(draft);
+  if (requiredTo === null) return recipients;
+  const address = parseSingleMailbox(requiredTo);
+  if (!address || !recipients.toRecipients.includes(address)) {
+    throw new EmailRecipientsError("Keep the selected Pacific Cross officer or original sender/Reply-To in To. Reload and review the required recipient.", "toRecipients");
+  }
+  const index = recipients.toRecipients.indexOf(address);
+  if (index > 0) {
+    recipients.toRecipients.splice(index, 1);
+    recipients.toRecipients.unshift(address);
+  }
+  return recipients;
+}
+
+/** Gmail headers may contain quoted names and folded lines; never use the UI tokenizer here. */
+function headerRecipients(value: string | undefined): string[] | null {
+  if (value === undefined) return [];
+  const unfolded = value.replace(/\r?\n[ \t]+/g, " ").replace(/\t/g, " ");
+  if (/[\u0000-\u001f\u007f]/.test(unfolded) || !unfolded.trim()) return null;
+  // The provider parser is intentionally forgiving; reject unbalanced header syntax first.
+  let quoted = false;
+  let angle = false;
+  let commentDepth = 0;
+  let escaped = false;
+  let segmentHasContent = false;
+  for (const character of unfolded) {
+    if (escaped) { escaped = false; continue; }
+    if (character === "\\" && (quoted || commentDepth > 0)) { escaped = true; continue; }
+    if (commentDepth > 0) {
+      if (character === "(") commentDepth++;
+      if (character === ")") commentDepth--;
+      continue;
+    }
+    if (quoted) { if (character === "\"") quoted = false; continue; }
+    if (character === "," && !angle) {
+      if (!segmentHasContent) return null;
+      segmentHasContent = false;
+      continue;
+    }
+    if (character.trim()) segmentHasContent = true;
+    if (character === "\"") quoted = true;
+    else if (character === "(") commentDepth++;
+    else if (character === ")" || character === ":" || character === ";") return null;
+    else if (character === "<") { if (angle) return null; angle = true; }
+    else if (character === ">") { if (!angle) return null; angle = false; }
+  }
+  if (quoted || angle || commentDepth > 0 || escaped || !segmentHasContent) return null;
+  const parsed = addressparser(unfolded);
+  if (!parsed.length) return null;
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const mailbox of parsed) {
+    if (mailbox.group || !mailbox.address || !isValidMailboxAddress(mailbox.address)) return null;
+    const address = mailbox.address.toLowerCase();
+    if (seen.has(address)) return null;
+    seen.add(address);
+    result.push(address);
+  }
+  return result;
 }
 
 export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps> = {}) {
@@ -380,12 +455,13 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
       throw new OutboundEmailError("Reload this email and try again.");
     }
     const draft = input.draft;
-    if (!draft || typeof draft.recipient !== "string" || typeof draft.subject !== "string" || typeof draft.body !== "string") {
-      throw new OutboundEmailError("Recipient, subject and message are required.");
+    // Fail closed for old browser payloads, even if a scalar accompanies valid arrays.
+    const normalized = normalizeEmailRecipients(draft);
+    if (typeof draft.subject !== "string" || typeof draft.body !== "string") {
+      throw new OutboundEmailError("Subject and message are required.");
     }
-    const resolved = await deps.resolve(draft);
-    const recipient = parseSingleMailbox(resolved.recipient);
-    if (!recipient) throw new OutboundEmailError("Enter exactly one valid recipient email address.");
+    const resolved = await deps.resolve({ ...draft, ...normalized });
+    const recipients = recipientsForOrigin(normalized, resolved.requiredTo);
     const isReply = resolved.origin.type === "reply";
     const subject = isReply ? resolved.subject : resolved.subject.trim();
     const body = normalizeBody(draft.body);
@@ -401,7 +477,7 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
     const loaded = await deps.resolveAttachments(resolved.draft, context);
     // Size proof before anything is persisted: the real MIME with this intent's identity.
     await buildOutboundMime({
-      id: input.intentId, createdAt: new Date(deps.now()).toISOString(), recipient, subject, body,
+      id: input.intentId, createdAt: new Date(deps.now()).toISOString(), ...recipients, subject, body,
       inReplyTo: resolved.inReplyTo ?? undefined, references: resolved.references,
       attachments: loaded.map(({ entry, bytes }) => ({ fileName: entry.fileName, mimeType: entry.mimeType, bytes })),
     });
@@ -409,12 +485,12 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
     const templateName = draft.templateName?.trim() || null;
     const payloadHash = outboundPayloadHash({
       origin: resolved.origin, clientId: resolved.client.id, targetKind: resolved.targetKind, targetId: resolved.targetId,
-      recipient, subject, body, templateName, externalContactId: resolved.externalContactId,
+      ...recipients, subject, body, templateName, externalContactId: resolved.externalContactId,
       inReplyTo: resolved.inReplyTo, references: resolved.references, requestedThreadId: resolved.requestedThreadId, attachments: manifest,
     });
     const row = await deps.repository().prepare(actor.id, {
       id: input.intentId, origin: resolved.origin, clientId: resolved.client.id, targetKind: resolved.targetKind, targetId: resolved.targetId,
-      recipient, subject, body, summary: resolved.summary, templateName, externalContactId: resolved.externalContactId,
+      ...recipients, subject, body, summary: resolved.summary, templateName, externalContactId: resolved.externalContactId,
       inReplyTo: resolved.inReplyTo, references: resolved.references, requestedThreadId: resolved.requestedThreadId,
       attachments: manifest, payloadHash, repeatOfId: input.repeatOfId ?? null,
       googleSubject: connection.googleSubject, oauthClientId: connection.oauthClientId,
@@ -454,9 +530,19 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
       const reviewed = selectionFromManifest(row);
       // Re-resolve authority from current records; a changed checklist or source fails here, never silently.
       const resolved = await deps.resolve(reviewed);
+      const recipients = recipientsForOrigin(reviewed, resolved.requiredTo);
+      if (recipients.toRecipients.some((address, index) => address !== row.toRecipients[index])
+        || recipients.ccRecipients.some((address, index) => address !== row.ccRecipients[index])
+        || recipients.toRecipients.length !== row.toRecipients.length || recipients.ccRecipients.length !== row.ccRecipients.length
+        || resolved.client.id !== row.clientId || resolved.targetKind !== row.targetKind || resolved.targetId !== row.targetId
+        || (row.origin.type === "reply" && (resolved.subject !== row.subject || resolved.inReplyTo !== row.inReplyTo
+          || resolved.requestedThreadId !== row.requestedThreadId || resolved.googleSubject !== row.googleSubject
+          || stable(resolved.references) !== stable(row.references)))) {
+        throw new OutboundEmailError("The required recipient or source changed after review. Review a new draft before sending.");
+      }
       attachments = await deps.loadReviewed(row.attachments, resolved.draft, { client: resolved.client, fileNameOverrides: resolved.fileNameOverrides });
       raw = await buildOutboundMime({
-        id: row.id, createdAt: row.createdAt, recipient: row.recipientEmail, subject: row.subject, body: row.body,
+        id: row.id, createdAt: row.createdAt, toRecipients: row.toRecipients, ccRecipients: row.ccRecipients, subject: row.subject, body: row.body,
         inReplyTo: row.inReplyTo ?? undefined, references: row.references,
         attachments: attachments.map(({ entry, bytes }) => ({ fileName: entry.fileName, mimeType: entry.mimeType, bytes })),
       });
@@ -481,7 +567,7 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
     const claim = await deps.repository().claim(actor.id, row.id);
     if (!claim.claimed || !claim.dispatchToken) {
       const blocked = claim.blockedBy ? "Another email for this record and recipient is still being sent or confirmed. Check its status first." : undefined;
-      return toEmailSendView(claim.message, deps.now(), blocked);
+      return toEmailSendView(claim.message, deps.now(), blocked ?? (claim.problem ? REPOSITORY_MESSAGES[claim.problem] : undefined));
     }
     const token = claim.dispatchToken;
     let result: OutboundResult;
@@ -519,7 +605,7 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
   async function findSentEvidence(row: OutboundEmail, access: GmailAccess, deadline: number): Promise<SentEvidence[] | null> {
     const matches: SentEvidence[] = [];
     const started = Math.floor(Date.parse(row.dispatchStartedAt ?? row.createdAt) / 1000);
-    const query = encodeURIComponent(`in:sent to:${row.recipientEmail} after:${started - RECONCILE_WINDOW_BEFORE_S} before:${started + RECONCILE_WINDOW_AFTER_S}`);
+    const query = encodeURIComponent(`in:sent to:${row.toRecipients[0]} after:${started - RECONCILE_WINDOW_BEFORE_S} before:${started + RECONCILE_WINDOW_AFTER_S}`);
     let pageToken: string | null = null;
     do {
       if (deps.now() > deadline) return null;
@@ -530,14 +616,31 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
         const id = gmailObject(candidate).id;
         if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,256}$/.test(id)) continue;
         const full = gmailObject(await deps.gmailRead<unknown>(`messages/${id}?format=full`, access));
-        const header = gmailHeaders(gmailObject(full.payload));
+        const payload = gmailObject(full.payload);
+        const header = gmailHeaders(payload);
+        // Preserve raw values for validation; the display parser cleans malformed controls.
+        const rawHeaders = new Map<string, string>();
+        let duplicate = false;
+        let carriesIntent = false;
+        for (const item of Array.isArray(payload.headers) ? payload.headers : []) {
+          const entry = gmailObject(item);
+          if (typeof entry.name !== "string" || typeof entry.value !== "string") return null;
+          const name = entry.name.toLowerCase();
+          if (rawHeaders.has(name) && ["to", "cc", "bcc", "from", "subject", OUTBOUND_ID_HEADER.toLowerCase()].includes(name)) duplicate = true;
+          if (name === OUTBOUND_ID_HEADER.toLowerCase() && entry.value.trim() === row.id) carriesIntent = true;
+          rawHeaders.set(name, entry.value);
+        }
         // Other mail to the same recipient in the window is unrelated, not contradictory evidence.
-        if ((header.get(OUTBOUND_ID_HEADER.toLowerCase()) ?? "").trim() !== row.id) continue;
+        if (!carriesIntent) continue;
+        if (duplicate) return null;
         const labels = Array.isArray(full.labelIds) ? full.labelIds : [];
-        const from = parseSingleMailbox(header.get("from") ?? "");
-        const to = parseSingleMailbox(header.get("to") ?? "");
+        const from = parseSingleMailbox((rawHeaders.get("from") ?? "").replace(/\r?\n[ \t]+/g, " "));
+        const to = headerRecipients(rawHeaders.get("to"));
+        const cc = headerRecipients(rawHeaders.get("cc"));
+        const sameTo = to !== null && to.length === row.toRecipients.length && row.toRecipients.every((address) => to.includes(address));
+        const sameCc = cc !== null && cc.length === row.ccRecipients.length && row.ccRecipients.every((address) => cc.includes(address));
         const sameSubject = decodeWords(header.get("subject") ?? "") === row.subject.trim();
-        if (!(labels.includes("SENT") && from === SENDER_MAILBOX && to === row.recipientEmail && sameSubject && !header.has("cc") && !header.has("bcc")
+        if (!(labels.includes("SENT") && from === SENDER_MAILBOX && sameTo && sameCc && sameSubject && !duplicate && !rawHeaders.has("bcc")
           && typeof full.threadId === "string" && /^[A-Za-z0-9_-]{1,256}$/.test(full.threadId))) {
           // A copy carrying this intent's ID but different content keeps the outcome uncertain.
           return null;

@@ -88,7 +88,8 @@ async function emailInvitation(input: { to: string; fullName: string; inviterNam
     const raw = await buildOutboundMime({
       id: randomUUID(),
       createdAt: new Date().toISOString(),
-      recipient: input.to,
+      toRecipients: [input.to],
+      ccRecipients: [],
       subject: "You're invited to the Pacific Insurance PH Operations Hub",
       body: invitationEmailBody(input),
       references: [],

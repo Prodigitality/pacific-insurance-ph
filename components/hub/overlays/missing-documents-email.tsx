@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EmailAttachmentChoices } from "@/components/email/email-attachment-choices";
+import { EmailRecipientFields } from "@/components/email/email-recipients";
+import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { EmailSendControls } from "@/components/email/email-send-controls";
 import { RecentEmailSends } from "@/components/email/recent-email-sends";
 import type { ActionResult } from "@/lib/actions/context";
@@ -31,7 +33,10 @@ export function MissingDocumentsEmail({
   const overlays = useOverlays();
   const [loaded, setLoaded] = useState<MissingDocumentsDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [recipient, setRecipient] = useState("");
+  const [recipients, setRecipients] = useState<{ toRecipients: string[]; ccRecipients: string[] }>({ toRecipients: [], ccRecipients: [] });
+  const [recipientsValid, setRecipientsValid] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
+  const onPhaseChange = useCallback((phase: EmailSendPhase) => setSendBusy(phase.kind === "preparing" || phase.kind === "sending" || phase.kind === "checking"), []);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [documentIds, setDocumentIds] = useState<string[]>([]);
@@ -46,7 +51,7 @@ export function MissingDocumentsEmail({
       if (!live) return;
       if (!result.ok) return setError(result.error);
       setLoaded(result.data);
-      setRecipient(result.data.draft.recipient);
+      setRecipients({ toRecipients: result.data.draft.toRecipients, ccRecipients: result.data.draft.ccRecipients });
       setSubject(result.data.draft.subject);
       setBody(result.data.draft.body);
     }).catch(() => { if (live) setError("The email could not be prepared. Try again shortly."); });
@@ -72,9 +77,7 @@ export function MissingDocumentsEmail({
           </p>
           <RecentEmailSends clientId={loaded.clientId} matches={sameSource} title="Earlier requests" refreshKey={sentCount} />
           <div className="mt-3 space-y-3">
-            <Field label="To">
-              <input aria-label="Recipient" type="email" className={INPUT} value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="client@example.com" />
-            </Field>
+            <EmailRecipientFields value={recipients} onChange={setRecipients} onValidityChange={setRecipientsValid} requiredTo={[]} disabled={sendBusy} />
             <Field label="Subject">
               <input aria-label="Subject" className={INPUT} value={subject} onChange={(event) => setSubject(event.target.value)} />
             </Field>
@@ -90,9 +93,10 @@ export function MissingDocumentsEmail({
             onEmailAttachments={setEmailAttachments}
           />
           <EmailSendControls
-            draft={{ ...loaded.draft, recipient, subject, body, documentIds, emailAttachments }}
-            ready={Boolean(recipient.trim() && subject.trim() && body.trim())}
-            blockedReason={recipient.trim() ? null : "Add the client’s email address."}
+            draft={{ ...loaded.draft, ...recipients, subject, body, documentIds, emailAttachments }}
+            ready={Boolean(recipientsValid && subject.trim() && body.trim())}
+            blockedReason={recipients.toRecipients.length ? null : "Add the client’s email address."}
+            onPhaseChange={onPhaseChange}
             sendLabel="Send request"
             onSent={() => {
               setSentCount((count) => count + 1);

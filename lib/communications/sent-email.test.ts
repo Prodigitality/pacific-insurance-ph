@@ -94,7 +94,7 @@ describe("sentEmailUrl", () => {
 
 function summary(n: number): SentEmailSummary {
   return {
-    id: `id-${n}`, clientId: "client-1", clientName: "A", clientReference: null, actorName: "Staff", recipient: "x@y.test",
+    id: `id-${n}`, clientId: "client-1", clientName: "A", clientReference: null, actorName: "Staff", toRecipients: ["x@y.test"], ccRecipients: [],
     subject: "S", targetKind: "client", targetId: "client-1", originType: "contact", effectiveState: "accepted",
     occurredAt: "2026-11-19T00:00:00.000Z", createdAt: "2026-11-19T00:00:00.000Z", acceptedAt: null, attachmentCount: 0,
     effectsPending: false, threadMismatch: false,
@@ -137,7 +137,7 @@ describe("sentEmailService", () => {
     const row = {
       id: ID, communicationId: "comm-1", preparedBy: "actor-1", actorId: "actor-1", googleSubject: "secret-subject",
       oauthClientId: "secret-client", clientId: "client-1", origin: { type: "submission", kind: "application", id: "app-1", contactId: "c" },
-      sourceKey: "k", recipientEmail: "nb@pacificcross.com.ph", subject: "Submission", body: "Body", templateName: null,
+      sourceKey: "k", toRecipients: ["nb@pacificcross.com.ph", "additional@example.test"], ccRecipients: ["cc@example.test"], subject: "Submission", body: "Body", templateName: null,
       externalContactId: "c", replyToMessageId: null, targetKind: "application", targetId: "app-1", rfcMessageId: "<x>",
       inReplyTo: null, references: [], requestedThreadId: null, payloadHash: "a".repeat(64), generation: 0, repeatOf: null,
       attachments: [{ fileName: "a.pdf", mimeType: "application/pdf", size: 10, storagePath: "private/path", source: { type: "document", id: "d" } }],
@@ -153,6 +153,8 @@ describe("sentEmailService", () => {
     });
     const detail = await service.detail(ID);
     expect(detail.email.state).toBe("unknown");
+    expect(detail.email.toRecipients).toEqual(["nb@pacificcross.com.ph", "additional@example.test"]);
+    expect(detail.email.ccRecipients).toEqual(["cc@example.test"]);
     expect(detail.email.attachments).toEqual([{ fileName: "a.pdf", mimeType: "application/pdf", size: 10 }]);
     expect(detail).toMatchObject({ clientName: "Juan Dela Cruz", actorName: "Eman", targetKind: "application" });
     const json = JSON.stringify(detail);
