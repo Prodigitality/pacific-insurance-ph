@@ -1,9 +1,12 @@
 /**
  * Phase J2: move existing CRM logins onto the Google Workspace addresses (DJ8).
  * User ids are stable, so every audit row, assignment and timeline entry stays attached.
+ * Production only; the retained production credentials are loaded explicitly:
  *
- *   node --env-file=.env.local scripts/migrate-staff-emails.mjs           # dry run (default)
- *   node --env-file=.env.local scripts/migrate-staff-emails.mjs --apply   # write
+ *   node --env-file=.env.production-maintenance.local scripts/migrate-staff-emails.mjs \
+ *     --environment=production --project-ref=lihekcuksskwipkajjyv \
+ *     --confirm-production=lihekcuksskwipkajjyv             # dry run (default)
+ *   … --confirm-production=lihekcuksskwipkajjyv --apply     # write
  *
  * Order matters: the near-empty "Admin" user first releases admin@ so Matt's user can take it.
  * Each step is skipped when already done, so a rerun after a partial failure resumes safely.
@@ -11,8 +14,12 @@
 import { createClient } from "@supabase/supabase-js";
 import WebSocket from "ws";
 
+import { guardScript } from "./development-targets.mjs";
+
 // supabase-js needs a WebSocket constructor at init; Node < 22 has none.
 if (typeof globalThis.WebSocket === "undefined") globalThis.WebSocket = WebSocket;
+
+const target = guardScript({ policy: "production", required: ["SUPABASE_SERVICE_ROLE_KEY"] });
 
 const STEPS = [
   {
@@ -37,13 +44,9 @@ const STEPS = [
 ];
 
 const apply = process.argv.includes("--apply");
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceKey) {
-  console.error("Missing env: need NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
-  process.exit(1);
-}
-const supabase = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const supabase = createClient(target.url, target.values.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
 function fail(message) {
   console.error(`ABORT: ${message}`);

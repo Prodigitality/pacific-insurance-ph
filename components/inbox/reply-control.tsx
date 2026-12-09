@@ -10,7 +10,7 @@ import { EmailSendControls } from "@/components/email/email-send-controls";
 import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { RecentEmailSends } from "@/components/email/recent-email-sends";
 import { INPUT } from "@/components/hub/primitives";
-import { gmailThreadUrl, type EmailDraftSeed } from "@/lib/communications/outbound-email.types";
+import { gmailThreadUrl, SENDER_MAILBOX, type EmailDraftSeed } from "@/lib/communications/outbound-email.types";
 import type { InboxReviewData } from "@/lib/gmail/review";
 import type { InboxMessage } from "@/lib/repositories/inbox/inbox.entity";
 
@@ -101,7 +101,7 @@ export function ReplyControl({ data, message }: { data: InboxReviewData; message
 
   return <section aria-labelledby="reply-heading" className="rounded-lg border border-border bg-surface-2/60 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id="reply-heading" className="flex items-center gap-2 text-sm font-bold"><Reply size={16} aria-hidden="true" />Reply from admin@pacificinsuranceph.com</h3>
+      <h3 id="reply-heading" className="flex items-center gap-2 text-sm font-bold"><Reply size={16} aria-hidden="true" />Reply from {SENDER_MAILBOX}</h3>
       {!open && <button type="button" onClick={() => void startReply()} disabled={loading} className={SECONDARY_BUTTON}><Reply size={14} aria-hidden="true" />{loading ? "Preparing reply…" : "Reply"}</button>}
     </div>
     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Replies go to the original sender (or its Reply-To) in the same Gmail thread. No Cc recipients or original attachments are included automatically.</p>

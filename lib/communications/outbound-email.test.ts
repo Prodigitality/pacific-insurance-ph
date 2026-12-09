@@ -41,7 +41,10 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 const ID = "11111111-2222-4333-8444-555555555555";
 const NOW = Date.parse("2026-11-04T02:00:00.000Z");
 const actor = { id: "actor-1", role: "Assistant", status: "Active" } as User;
-const access = { accessToken: "token", googleSubject: "subject1", oauthClientId: "client1" };
+const access = {
+  accessToken: "token", googleSubject: "subject1", oauthClientId: "client1",
+  delivery: { environment: "production" as const, senderEmail: "admin@pacificinsuranceph.com", allowedRecipients: [] },
+};
 const CLIENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const RECORD = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OFFICER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -205,6 +208,7 @@ describe("sendPrepared", () => {
     ["malformed success", new GmailSendError("unknown", "gmail_send_invalid_response", 200), "unknown"],
     ["unexpected exception", new Error("socket"), "unknown"],
     ["proven rejection", new GmailSendError("failed", "gmail_send_rejected", 400), "failed"],
+    ["development recipient guard", new GmailSendError("failed", "gmail_send_recipient_not_allowed"), "failed"],
   ])("records %s truthfully and never retries", async (_label, error, state) => {
     const failing = vi.fn(async () => { throw error; });
     const { svc } = service(store, { send: failing });
@@ -269,6 +273,14 @@ describe("sendPrepared", () => {
     const { svc } = service(store, { sendAccess: async () => { throw new GmailAuthorizationError("invalid_grant", true); } });
     expect((await svc.sendPrepared(ID)).state).toBe("failed");
     expect(store.calls.failPrepared).toEqual(["gmail_send_auth_required"]);
+  });
+
+  it("keeps the intent ready and explains a development mailbox policy mismatch before claim", async () => {
+    const { svc, send } = service(store, { sendAccess: async () => { throw new GmailAuthorizationError("mailbox_policy_mismatch", false); } });
+    await expect(svc.sendPrepared(ID)).rejects.toThrow("mailbox policy");
+    expect(store.read().state).toBe("prepared");
+    expect(store.calls.claim).toBe(0);
+    expect(send).not.toHaveBeenCalled();
   });
 });
 

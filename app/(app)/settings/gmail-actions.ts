@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/actions/context";
 import { recordAudit } from "@/lib/audit/log";
 import { getGmailRepository } from "@/lib/repositories/gmail";
+import { requireGmailMailboxPolicy } from "@/lib/gmail/access";
 import { GMAIL_BROWSER_COOKIE, GMAIL_CALLBACK_PATH, getGmailConfig } from "@/lib/gmail/config";
 import { checkGmailConnection, getGmailConnectionStatus, requireGmailAdmin } from "@/lib/gmail/connection";
 import { createGmailAuthorization } from "@/lib/gmail/oauth";
@@ -27,6 +28,7 @@ export async function beginGmailConnectionAction(): Promise<ActionResult<void>> 
       return { ok: false, error: "Open the CRM at the origin configured for the Gmail callback before connecting." };
     }
     const repo = getGmailRepository();
+    await requireGmailMailboxPolicy(config, repo);
     const connection = await repo.getSummary();
     const state = randomBytes(32).toString("base64url");
     const nonce = randomBytes(32).toString("base64url");

@@ -1,42 +1,85 @@
 /**
- * Shared harness for the TESTING-OCT2.md Playwright runs.
+ * Shared harness for the TESTING-OCT2.md Playwright runs. Development only: refuses production,
+ * even with confirmation flags, before any client or browser exists.
  *
  *   node --env-file=.env.local qa-oct2/<section>.mjs
  *
- * Every run: pre-authenticated context from .auth/staff.json (Owner → admin role), video
- * recorded to qa-oct2/videos/<feature>/, findings appended to qa-oct2/reports/<feature>.md.
- * Test data MUST be labelled with the QA_PREFIX so qa-oct2/cleanup.mjs can remove it.
+ * Every run: pre-authenticated context from .auth/development/<SUPABASE_PROJECT_REF>/staff.json
+ * (written by `npm run auth:playwright`; verified for this project and the local dev server
+ * before use), video recorded to qa-oct2/videos/<feature>/, findings appended to
+ * qa-oct2/reports/<feature>.md. Test data MUST be labelled with the QA_PREFIX so
+ * qa-oct2/cleanup.mjs can remove it.
  */
-import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright";
 import WebSocket from "ws";
 
+import {
+  assertLocalBaseUrl,
+  assertSyntheticActorEmail,
+  developmentStorageStatePath,
+  guardScript,
+  verifyFixtureActor,
+  verifySessionState,
+} from "../scripts/development-targets.mjs";
+
 if (typeof globalThis.WebSocket === "undefined") globalThis.WebSocket = WebSocket;
 
-export const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3010";
+const target = guardScript({
+  policy: "development",
+  required: ["SUPABASE_SERVICE_ROLE_KEY", "PLAYWRIGHT_TEST_EMAIL"],
+});
 export const QA_PREFIX = "QA OCT2";
 export const ROOT = new URL("./", import.meta.url).pathname;
 export const VIDEO_ROOT = join(ROOT, "videos");
 export const REPORT_ROOT = join(ROOT, "reports");
 export const SAMPLE_PDF = join(ROOT, "fixtures", "sample.pdf");
+let baseUrl;
+let storageStatePath;
+let actorEmail;
+try {
+  baseUrl = assertLocalBaseUrl(process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3010");
+  storageStatePath = developmentStorageStatePath(target.projectRef, join(ROOT, ".."));
+  actorEmail = assertSyntheticActorEmail(target.values.PLAYWRIGHT_TEST_EMAIL);
+} catch (e) {
+  console.error(`ABORT: ${e.message}`);
+  process.exit(1);
+}
+export const BASE_URL = baseUrl;
+export const STORAGE_STATE_PATH = storageStatePath;
 
-export const db = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false, autoRefreshToken: false } },
-);
+export const db = createClient(target.url, target.values.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+/**
+ * The saved session, refused unless the PLAYWRIGHT_TEST_EMAIL actor is still an Active seeded
+ * fixture and the session is that actor's, for this development project and local server.
+ */
+async function loadVerifiedStorageState() {
+  const expectedUserId = await verifyFixtureActor(db, actorEmail);
+  let state;
+  try {
+    state = JSON.parse(readFileSync(STORAGE_STATE_PATH, "utf8"));
+  } catch {
+    throw new Error(`No saved session at ${STORAGE_STATE_PATH}; run npm run auth:playwright first.`);
+  }
+  verifySessionState(state, { projectRef: target.projectRef, baseUrl: BASE_URL, expectedUserId });
+  return state;
+}
 
 /** Open a recorded, pre-authed page for one feature (e.g. "2.1-payment-frequency"). */
 export async function startFeature(feature, { viewport = { width: 1440, height: 900 } } = {}) {
   const videoDir = join(VIDEO_ROOT, feature);
   mkdirSync(videoDir, { recursive: true });
   mkdirSync(REPORT_ROOT, { recursive: true });
+  const storageState = await loadVerifiedStorageState();
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
-    storageState: join(ROOT, "..", ".auth", "staff.json"),
+    storageState,
     viewport,
     recordVideo: { dir: videoDir, size: viewport },
     baseURL: BASE_URL,

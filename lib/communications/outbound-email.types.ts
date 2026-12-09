@@ -1,9 +1,20 @@
 /** Isomorphic outbound-email wire types: safe for client components, no server imports. */
 
 import type { LibraryDocument } from "@/lib/repositories/document-library/document-library.entity";
-import type { EmailRecipients } from "./email-recipients";
+import { isValidMailboxAddress, type EmailRecipients } from "./email-recipients";
 
-export const SENDER_MAILBOX = "admin@pacificinsuranceph.com";
+function publicSenderMailbox(value: string | undefined): string {
+  if (!value || value !== value.trim().toLowerCase() || !isValidMailboxAddress(value)) {
+    throw new Error("NEXT_PUBLIC_GMAIL_SENDER_EMAIL must be a lowercase bare mailbox address.");
+  }
+  return value;
+}
+
+/**
+ * The only client-safe sender identity: compiled from the build's public environment, validated
+ * against APP_ENV at build time. There is deliberately no default mailbox.
+ */
+export const SENDER_MAILBOX: string = publicSenderMailbox(process.env.NEXT_PUBLIC_GMAIL_SENDER_EMAIL);
 
 /** A status changes automatically; the suggested stage still requires consent. */
 export interface LeadAdvanceSuggestion {
@@ -124,6 +135,7 @@ export const EMAIL_SEND_ERROR_MESSAGES: Record<string, string> = {
   gmail_send_auth_required: "Gmail sending authorization needs an Admin to reconnect the mailbox.",
   gmail_send_persistence_unavailable: "The outcome could not be saved. The email may have been sent; check its status.",
   gmail_send_thread_mismatch: "Gmail accepted this reply in a different conversation. Do not resend; open it in Gmail.",
+  gmail_send_recipient_not_allowed: "Development email safety blocked this email before sending: every To and CC recipient must be on the development allowlist, with no BCC. Nothing was sent.",
 };
 
 export function emailSendStatusLabel(view: Pick<EmailSendView, "state">): string {

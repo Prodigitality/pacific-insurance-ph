@@ -13,13 +13,19 @@
  * several files in that tree still carry recoverable client data and must never
  * reach a library staff can attach to client email.
  *
- *   node scripts/load-carrier-library.mjs                       # dry run (default)
- *   node scripts/load-carrier-library.mjs --apply
- *   node scripts/load-carrier-library.mjs --apply --skip-approve
- *   node scripts/load-carrier-library.mjs --apply --archive-tests
- *   node scripts/load-carrier-library.mjs --apply --unapprove --confirm=<loadTag>
- *   node scripts/load-carrier-library.mjs --apply --purge --confirm=<loadTag>
- *   node scripts/load-carrier-library.mjs --apply --purge-orphans
+ * Production only (development uses synthetic carrier-library fixtures, never these files or
+ * the production UUID manifest). The retained production credentials are loaded explicitly and
+ * every run confirms the project; `…` below stands for that prefix:
+ *
+ *   node --env-file=.env.production-maintenance.local scripts/load-carrier-library.mjs \
+ *     --environment=production --project-ref=lihekcuksskwipkajjyv \
+ *     --confirm-production=lihekcuksskwipkajjyv               # dry run (default)
+ *   … --apply
+ *   … --apply --skip-approve
+ *   … --apply --archive-tests
+ *   … --apply --unapprove --confirm=<loadTag>
+ *   … --apply --purge --confirm=<loadTag>
+ *   … --apply --purge-orphans
  *
  * Word and Excel sources also get a PDF companion rendered by LibreOffice (`soffice` on
  * PATH, or $SOFFICE_BIN) and stored beside the original, because the browser
@@ -41,6 +47,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
+
+import { guardScript } from "./development-targets.mjs";
 
 if (typeof globalThis.WebSocket === "undefined") globalThis.WebSocket = WebSocket;
 
@@ -90,32 +98,11 @@ const ONLY = opt("only");
 const CONFIRM = opt("confirm");
 const REPORT = opt("report");
 
-/* ---------- env ---------- */
-function loadEnv() {
-  const out = {};
-  const path = new URL("../.env.local", import.meta.url);
-  try {
-    for (const line of readFileSync(path, "utf8").split("\n")) {
-      const trimmed = line.trim().replace(/^export\s+/, "");
-      if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
-      const i = trimmed.indexOf("=");
-      out[trimmed.slice(0, i).trim()] = trimmed.slice(i + 1).trim().replace(/^["']|["']$/g, "");
-    }
-  } catch {
-    /* fall through to process.env */
-  }
-  return (k) => process.env[k] ?? out[k];
-}
-const env = loadEnv();
-const SUPABASE_URL = env("NEXT_PUBLIC_SUPABASE_URL");
-const SERVICE_KEY = env("SUPABASE_SERVICE_ROLE_KEY");
+/* ---------- target ---------- */
+const target = guardScript({ policy: "production", required: ["SUPABASE_SERVICE_ROLE_KEY"] });
 // Uploader of record. Has an FK to public.users, so a bad value fails the insert.
-const LOADER_USER_ID = env("LOADER_USER_ID") ?? "bd5af85c-e294-4297-b242-eb10e34b77b2";
-if (!SUPABASE_URL || !SERVICE_KEY) {
-  console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY (.env.local).");
-  process.exit(1);
-}
-const db = createClient(SUPABASE_URL, SERVICE_KEY, {
+const LOADER_USER_ID = process.env.LOADER_USER_ID ?? "bd5af85c-e294-4297-b242-eb10e34b77b2";
+const db = createClient(target.url, target.values.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 

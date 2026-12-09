@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-const APPROVED_MAILBOX = "admin@pacificinsuranceph.com";
+import { isValidMailboxAddress } from "@/lib/communications/email-recipients";
+
+/** The production sender is fixed; it is a server policy value, not the display constant. */
+export const PRODUCTION_SENDER_MAILBOX = "admin@pacificinsuranceph.com";
 const WORKSPACE_DOMAIN = "pacificinsuranceph.com";
 const EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email";
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
@@ -32,7 +35,8 @@ function safeMessage(code: string): string {
     case "nonce_mismatch": return "Gmail authorization could not be matched to this connection attempt. Please restart.";
     case "unverified_email": return "Google did not verify the mailbox email address.";
     case "workspace_mismatch": return "Connect the approved agency Google Workspace mailbox.";
-    case "identity_mismatch": return "The Google account does not match the approved agency mailbox.";
+    case "identity_mismatch": return "The Google account does not match the approved sender mailbox.";
+    case "mailbox_policy_mismatch": return "The database mailbox policy does not match the configured Gmail sender. Nothing was connected or sent.";
     case "invalid_identity": return "Google mailbox identity could not be verified. Reconnect the approved mailbox.";
     case "invalid_grant":
     case "invalid_token": return "Gmail authorization is no longer valid. Reconnect the approved mailbox.";
@@ -52,9 +56,33 @@ export interface MailboxClaims {
   nonce?: string;
 }
 
+export type GmailEnvironment = "development" | "production";
+
+/** Server-derived identity policy; never built from browser input. */
+export interface MailboxPolicy {
+  environment: GmailEnvironment;
+  senderEmail: string;
+}
+
+function isAgencyDomain(address: string): boolean {
+  const domain = address.slice(address.lastIndexOf("@") + 1);
+  return domain === WORKSPACE_DOMAIN || domain.endsWith(`.${WORKSPACE_DOMAIN}`);
+}
+
+/**
+ * The normalized sender this environment may use, or null. Production is the agency mailbox only;
+ * development is a separately configured controlled mailbox outside the agency domain.
+ */
+export function approvedSenderMailbox(policy: MailboxPolicy): string | null {
+  const sender = policy.senderEmail.trim().toLowerCase();
+  if (policy.environment === "production") return sender === PRODUCTION_SENDER_MAILBOX ? sender : null;
+  if (policy.environment === "development") return isValidMailboxAddress(sender) && !isAgencyDomain(sender) ? sender : null;
+  return null;
+}
+
 export function verifyMailboxClaims(
   payload: MailboxClaims,
-  senderEmail: string,
+  policy: MailboxPolicy,
   nonceHash?: string,
 ): { googleSubject: string; mailboxEmail: string } {
   if (typeof payload.sub !== "string" || !payload.sub.trim()) {
@@ -64,10 +92,12 @@ export function verifyMailboxClaims(
     throw new GmailAuthorizationError("unverified_email", true);
   }
   const mailboxEmail = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
-  if (senderEmail.trim().toLowerCase() !== APPROVED_MAILBOX || mailboxEmail !== APPROVED_MAILBOX) {
+  const sender = approvedSenderMailbox(policy);
+  if (!sender || mailboxEmail !== sender) {
     throw new GmailAuthorizationError("identity_mismatch", true);
   }
-  if (payload.hd !== WORKSPACE_DOMAIN) {
+  // Consumer Gmail test mailboxes carry no Workspace domain; production keeps the agency Workspace proof.
+  if (policy.environment === "production" && payload.hd !== WORKSPACE_DOMAIN) {
     throw new GmailAuthorizationError("workspace_mismatch", true);
   }
   if (nonceHash !== undefined) {
@@ -92,7 +122,7 @@ export interface GoogleIdClaims extends MailboxClaims {
 export function verifyGoogleIdClaims(
   payload: GoogleIdClaims,
   clientId: string,
-  senderEmail: string,
+  policy: MailboxPolicy,
   nonceHash: string,
   now = Date.now(),
 ): { googleSubject: string; mailboxEmail: string } {
@@ -104,7 +134,7 @@ export function verifyGoogleIdClaims(
   ) {
     throw new GmailAuthorizationError("invalid_identity", true);
   }
-  return verifyMailboxClaims(payload, senderEmail, nonceHash);
+  return verifyMailboxClaims(payload, policy, nonceHash);
 }
 
 export function requireSendScope(scopes: string[]): void {
@@ -157,13 +187,14 @@ export function verifyAccessTokenInfo(
 export function canReuseRefreshToken(
   existing: { googleSubject: string; oauthClientId: string; mailboxEmail: string },
   identity: { googleSubject: string; mailboxEmail: string },
-  config: { clientId: string; senderEmail: string },
+  config: { clientId: string } & MailboxPolicy,
 ): boolean {
-  return existing.googleSubject === identity.googleSubject
+  const sender = approvedSenderMailbox(config);
+  return sender !== null
+    && existing.googleSubject === identity.googleSubject
     && existing.oauthClientId === config.clientId
     && existing.mailboxEmail.trim().toLowerCase() === identity.mailboxEmail.trim().toLowerCase()
-    && identity.mailboxEmail.trim().toLowerCase() === config.senderEmail.trim().toLowerCase()
-    && config.senderEmail.trim().toLowerCase() === APPROVED_MAILBOX;
+    && identity.mailboxEmail.trim().toLowerCase() === sender;
 }
 
 function record(value: unknown): Record<string, unknown> {

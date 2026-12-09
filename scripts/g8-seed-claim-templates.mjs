@@ -9,22 +9,20 @@
 // Run directly against the same service-role client the app's repositories use,
 // idempotent on template_name / document_name so it is safe to re-run.
 //
-// Usage: node scripts/g8-seed-claim-templates.mjs
+// The target is always explicit and must match the env file loaded with --env-file:
+//   node --env-file=.env.local scripts/g8-seed-claim-templates.mjs \
+//     --environment=development --project-ref=<development ref>
+//   node --env-file=.env.production-maintenance.local scripts/g8-seed-claim-templates.mjs \
+//     --environment=production --project-ref=lihekcuksskwipkajjyv \
+//     --confirm-production=lihekcuksskwipkajjyv
 import { createClient } from "@supabase/supabase-js";
-import { readFileSync } from "node:fs";
 
-const envPath = new URL("../.env.local", import.meta.url);
-const env = Object.fromEntries(
-  readFileSync(envPath, "utf8")
-    .split("\n")
-    .filter((l) => l.includes("=") && !l.startsWith("#"))
-    .map((l) => {
-      const i = l.indexOf("=");
-      return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
-    }),
-);
+import { guardScript } from "./development-targets.mjs";
 
-const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+const target = guardScript({ policy: "explicit", required: ["SUPABASE_SERVICE_ROLE_KEY"] });
+const db = createClient(target.url, target.values.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
 const IN_PATIENT_ITEMS = [
   { document_name: "Duly-accomplished Notification of Claim (NOC) form", is_required: true, applies_to: null, notes: null, sort_order: 10 },

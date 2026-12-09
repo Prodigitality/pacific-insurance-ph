@@ -4,7 +4,11 @@ vi.mock("server-only", () => ({}));
 
 import { GMAIL_CALLBACK_PATH, getGmailConfig, gmailConfigurationProblem } from "./config";
 
+// The test setup compiles the production public sender; these cases exercise production mode.
 beforeEach(() => {
+  vi.stubEnv("APP_ENV", "production");
+  vi.stubEnv("DEV_GMAIL_ALLOWED_RECIPIENTS", "");
+  vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("NODE_ENV", "development");
   vi.stubEnv("GOOGLE_CLIENT_ID", "synthetic-client.apps.googleusercontent.com");
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "synthetic-client-secret");
@@ -16,11 +20,30 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("lazy server-only Gmail configuration", () => {
-  it("accepts local development and normalizes only the approved sender", () => {
+  it("accepts the agency mailbox, normalizes it, and carries no development allowlist", () => {
     vi.stubEnv("GMAIL_SENDER_EMAIL", " Admin@PacificInsurancePH.com ");
-    expect(getGmailConfig().senderEmail).toBe("admin@pacificinsuranceph.com");
+    expect(getGmailConfig()).toMatchObject({ environment: "production", senderEmail: "admin@pacificinsuranceph.com", allowedRecipients: [] });
     expect(getGmailConfig().encryptionKey.length).toBe(32);
     expect(gmailConfigurationProblem()).toBeNull();
+  });
+
+  it.each(["", "staging", "Production"])("requires an exact APP_ENV, rejecting %j", (value) => {
+    vi.stubEnv("APP_ENV", value);
+    expect(gmailConfigurationProblem()).toBe("Gmail setup requires APP_ENV to be development or production.");
+  });
+
+  it("refuses a development allowlist in production", () => {
+    vi.stubEnv("DEV_GMAIL_ALLOWED_RECIPIENTS", "one@example.test");
+    expect(() => getGmailConfig()).toThrow("permitted only in development");
+  });
+
+  it("requires the server sender to match the compiled public sender", () => {
+    vi.stubEnv("APP_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("GOOGLE_REDIRECT_URI", `http://localhost:3010${GMAIL_CALLBACK_PATH}`);
+    vi.stubEnv("DEV_GMAIL_ALLOWED_RECIPIENTS", "one@example.test");
+    vi.stubEnv("GMAIL_SENDER_EMAIL", "qa.mailbox@example.test");
+    expect(gmailConfigurationProblem()).toBe("GMAIL_SENDER_EMAIL must match NEXT_PUBLIC_GMAIL_SENDER_EMAIL.");
   });
 
   it.each(["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI", "GMAIL_SENDER_EMAIL", "GMAIL_TOKEN_ENCRYPTION_KEY"])("fails safely on missing %s at access time", (name) => {

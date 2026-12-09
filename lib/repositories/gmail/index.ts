@@ -15,5 +15,6 @@ export type {
   GmailAttempt,
   GmailConnection,
   GmailConnectionSummary,
+  GmailMailboxPolicy,
   NewGmailConnection,
 } from "./gmail-connection.entity";

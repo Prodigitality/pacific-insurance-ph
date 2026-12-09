@@ -11,6 +11,7 @@ import { getInboxRepository } from "@/lib/repositories/inbox";
 import type { FilingPurpose, InboxMessage, InboxTarget, InboxTargetKind } from "@/lib/repositories/inbox/inbox.entity";
 import { suggestInboxTargets, type MatchSuggestion } from "./matching";
 import { markGmailMessageRead } from "./read-status";
+import { SENDER_MAILBOX } from "@/lib/communications/outbound-email.types";
 
 export class InboxReviewError extends Error {
   constructor(message: string, public readonly status: number = 400) { super(message); this.name = "InboxReviewError"; }
@@ -128,7 +129,7 @@ export async function getInboxReviewData(actorId: string, selectedId?: string, p
   const canSend = actor.appRole === "admin" || actor.appRole === "staff";
   const canReply = canSend && !!selected?.targetId;
   const replyBlockedReason = !selected || canReply ? null
-    : !canSend ? "Only active Admin and Staff accounts can reply from admin@pacificinsuranceph.com."
+    : !canSend ? `Only active Admin and Staff accounts can reply from ${SENDER_MAILBOX}.`
     : "Link this correspondence before replying.";
   return {
     revision, messages, selected, linkedTarget, linkedByName: linkedBy?.fullName ?? null, suggestions, page, mayHaveNextPage: rows.length === 100,

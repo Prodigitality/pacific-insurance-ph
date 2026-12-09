@@ -32,3 +32,9 @@ export interface GmailAttempt {
   baselineRevision: number;
   expiresAt: string;
 }
+
+/** The database's singleton sender policy (migration 0080); identity columns are referenced by Gmail rows. */
+export interface GmailMailboxPolicy {
+  mailboxEmail: string;
+  pushSubscription: string | null;
+}

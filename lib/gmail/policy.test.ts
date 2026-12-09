@@ -14,6 +14,9 @@ import {
 } from "./policy";
 
 const sender = "admin@pacificinsuranceph.com";
+const production = { environment: "production" as const, senderEmail: sender };
+const devSender = "controlled.test.mailbox@gmail.com";
+const development = { environment: "development" as const, senderEmail: devSender };
 const clientId = "test-client.apps.googleusercontent.com";
 const scopes = ["openid", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/gmail.send"];
 const mailbox = { sub: "google-subject", email: sender, email_verified: true, hd: "pacificinsuranceph.com", nonce: "test-nonce" };
@@ -32,7 +35,7 @@ function expectFailure(action: () => unknown, code: string, permanent = true): v
 
 describe("verified Google mailbox policy", () => {
   it("accepts only the exact normalized agency mailbox", () => {
-    expect(verifyMailboxClaims({ ...mailbox, email: " Admin@PacificInsurancePH.com " }, sender, sha256(mailbox.nonce))).toEqual({
+    expect(verifyMailboxClaims({ ...mailbox, email: " Admin@PacificInsurancePH.com " }, production, sha256(mailbox.nonce))).toEqual({
       googleSubject: mailbox.sub, mailboxEmail: sender,
     });
   });
@@ -49,20 +52,53 @@ describe("verified Google mailbox policy", () => {
     { patch: { sub: " " }, code: "invalid_identity" },
     { patch: { sub: undefined }, code: "invalid_identity" },
   ])("rejects invalid identity claims $code", ({ patch, code }) => {
-    expectFailure(() => verifyMailboxClaims({ ...mailbox, ...patch } as typeof mailbox, sender), code);
+    expectFailure(() => verifyMailboxClaims({ ...mailbox, ...patch } as typeof mailbox, production), code);
   });
 
   it("does not let configuration replace the approved mailbox", () => {
-    expectFailure(() => verifyMailboxClaims({ ...mailbox, email: "other@example.test" }, "other@example.test"), "identity_mismatch");
+    expectFailure(() => verifyMailboxClaims({ ...mailbox, email: "other@example.test" }, { environment: "production", senderEmail: "other@example.test" }), "identity_mismatch");
   });
 
   it.each(["", "wrong-nonce", undefined])("rejects a missing or mismatched nonce %j", (nonce) => {
-    expectFailure(() => verifyMailboxClaims({ ...mailbox, nonce }, sender, sha256(mailbox.nonce)), "nonce_mismatch");
+    expectFailure(() => verifyMailboxClaims({ ...mailbox, nonce }, production, sha256(mailbox.nonce)), "nonce_mismatch");
   });
 
   it("rejects malformed nonce hashes but allows nonce-free OIDC userinfo checks", () => {
-    expectFailure(() => verifyMailboxClaims(mailbox, sender, "malformed"), "nonce_mismatch");
-    expect(verifyMailboxClaims({ ...mailbox, nonce: undefined }, sender).googleSubject).toBe(mailbox.sub);
+    expectFailure(() => verifyMailboxClaims(mailbox, production, "malformed"), "nonce_mismatch");
+    expect(verifyMailboxClaims({ ...mailbox, nonce: undefined }, production).googleSubject).toBe(mailbox.sub);
+  });
+
+  describe("development controlled mailbox", () => {
+    const consumer = { sub: "dev-subject", email: devSender, email_verified: true, nonce: "test-nonce" };
+
+    it("accepts only the configured verified mailbox, without a Workspace domain", () => {
+      expect(verifyMailboxClaims({ ...consumer, email: " Controlled.Test.Mailbox@Gmail.com " }, development, sha256(consumer.nonce))).toEqual({
+        googleSubject: consumer.sub, mailboxEmail: devSender,
+      });
+      expect(verifyGoogleIdClaims({ ...consumer, iss: "https://accounts.google.com", aud: clientId, exp: now / 1000 + 300 }, clientId, development, sha256(consumer.nonce), now).mailboxEmail).toBe(devSender);
+    });
+
+    it.each([
+      { patch: { email: sender, hd: "pacificinsuranceph.com" }, code: "identity_mismatch" },
+      { patch: { email: "other.mailbox@gmail.com" }, code: "identity_mismatch" },
+      { patch: { email_verified: false }, code: "unverified_email" },
+      { patch: { sub: undefined }, code: "invalid_identity" },
+    ])("rejects agency, other or unverified identities $code", ({ patch, code }) => {
+      expectFailure(() => verifyMailboxClaims({ ...consumer, ...patch } as typeof consumer, development), code);
+    });
+
+    it.each([sender, "someone@pacificinsuranceph.com", "x@mail.pacificinsuranceph.com", "not-an-address"])("never treats %s as a development sender", (configured) => {
+      expectFailure(() => verifyMailboxClaims({ ...consumer, email: configured, hd: "pacificinsuranceph.com" }, { environment: "development", senderEmail: configured }), "identity_mismatch");
+    });
+
+    it("keeps nonce and ID-token audience checks", () => {
+      expectFailure(() => verifyMailboxClaims({ ...consumer, nonce: "wrong" }, development, sha256(consumer.nonce)), "nonce_mismatch");
+      expectFailure(() => verifyGoogleIdClaims({ ...consumer, iss: "https://accounts.google.com", aud: "another-client", exp: now / 1000 + 300 }, clientId, development, sha256(consumer.nonce), now), "invalid_identity");
+    });
+
+    it("does not accept the development mailbox under production policy", () => {
+      expectFailure(() => verifyMailboxClaims(consumer, { environment: "production", senderEmail: devSender }), "identity_mismatch");
+    });
   });
 
   it.each([
@@ -74,11 +110,11 @@ describe("verified Google mailbox policy", () => {
     { exp: undefined },
     { exp: Number.NaN },
   ])("rejects invalid signed ID-token metadata %j", (patch) => {
-    expectFailure(() => verifyGoogleIdClaims({ ...idClaims, ...patch }, clientId, sender, sha256(mailbox.nonce), now), "invalid_identity");
+    expectFailure(() => verifyGoogleIdClaims({ ...idClaims, ...patch }, clientId, production, sha256(mailbox.nonce), now), "invalid_identity");
   });
 
   it.each(["https://accounts.google.com", "accounts.google.com"])("accepts Google's issuer %s after signature verification", (iss) => {
-    expect(verifyGoogleIdClaims({ ...idClaims, iss, azp: clientId }, clientId, sender, sha256(mailbox.nonce), now).mailboxEmail).toBe(sender);
+    expect(verifyGoogleIdClaims({ ...idClaims, iss, azp: clientId }, clientId, production, sha256(mailbox.nonce), now).mailboxEmail).toBe(sender);
   });
 });
 
@@ -140,7 +176,7 @@ describe("actual token grants", () => {
 describe("refresh-token reuse eligibility", () => {
   const identity = { googleSubject: mailbox.sub, mailboxEmail: sender };
   const existing = { ...identity, oauthClientId: clientId };
-  const config = { clientId, senderEmail: sender };
+  const config = { clientId, ...production };
 
   it("requires the same subject, OAuth client and exact normalized mailbox", () => {
     expect(canReuseRefreshToken(existing, identity, config)).toBe(true);
@@ -149,6 +185,12 @@ describe("refresh-token reuse eligibility", () => {
     expect(canReuseRefreshToken({ ...existing, oauthClientId: "other" }, identity, config)).toBe(false);
     expect(canReuseRefreshToken({ ...existing, mailboxEmail: "other@pacificinsuranceph.com" }, identity, config)).toBe(false);
     expect(canReuseRefreshToken(existing, identity, { ...config, senderEmail: "other@pacificinsuranceph.com" })).toBe(false);
+  });
+
+  it("binds development reuse to the configured controlled mailbox, never the agency mailbox", () => {
+    const devIdentity = { googleSubject: "dev-subject", mailboxEmail: devSender };
+    expect(canReuseRefreshToken({ ...devIdentity, oauthClientId: clientId }, devIdentity, { clientId, ...development })).toBe(true);
+    expect(canReuseRefreshToken(existing, identity, { clientId, environment: "development", senderEmail: sender })).toBe(false);
   });
 });
 

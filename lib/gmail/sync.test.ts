@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { InboxSyncState, IncomingMessage, InboxMessage } from "@/lib/repositories/inbox/inbox.entity";
 
 vi.mock("server-only", () => ({}));
-const mocks = vi.hoisted(() => ({ repository: vi.fn(), access: vi.fn() }));
+const pushConfig = { mode: "push", topicName: "projects/pacific-insurane-ph/topics/pacific-gmail-inbox", subscriptionName: "projects/pacific-insurane-ph/subscriptions/pacific-gmail-inbox-push", pushServiceAccount: "pacific-gmail-push@pacific-insurane-ph.iam.gserviceaccount.com", pushAudience: "https://crm.example.test/api/integrations/gmail/notifications" } as const;
+const mocks = vi.hoisted(() => ({ repository: vi.fn(), access: vi.fn(), inbox: vi.fn() }));
 vi.mock("@/lib/repositories/inbox", () => ({ getInboxRepository: mocks.repository }));
 vi.mock("./access", () => ({ getGmailReadAccess: mocks.access }));
-vi.mock("./inbox-config", () => ({ getGmailInboxConfig: () => ({ topicName: "projects/pacific-insurane-ph/topics/pacific-gmail-inbox" }) }));
+vi.mock("./inbox-config", () => ({ getGmailInboxConfig: mocks.inbox }));
 
 import { enableGmailInbox, renewGmailInboxWatch, syncGmailInbox } from "./sync";
 import { getGmailAttachment, gmailRequest } from "./api";
@@ -63,8 +64,9 @@ function provider(handler: (url: URL, init: RequestInit | undefined) => Response
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
 }
+const operations = (fetcher: Mock) => fetcher.mock.calls.map(([input]) => new URL(String(input)).pathname.split("/").at(-1));
 
-beforeEach(() => { vi.clearAllMocks(); mocks.access.mockResolvedValue(access); });
+beforeEach(() => { vi.clearAllMocks(); mocks.access.mockResolvedValue(access); mocks.inbox.mockReturnValue(pushConfig); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("bounded durable Gmail ingestion", () => {
@@ -275,6 +277,150 @@ describe("bounded durable Gmail ingestion", () => {
     expect(store.state()?.historyId).toBe("90071992547409931234");
     expect(store.state()?.enabledAt).toBe(new Date(boundary).toISOString());
     expect(store.state()?.watchExpiresAt).not.toBeNull();
+  });
+});
+
+describe("manual inbox delivery mode", () => {
+  beforeEach(() => { mocks.inbox.mockReturnValue({ mode: "manual" }); });
+
+  it("enables a forward-only profile boundary without registering a watch", async () => {
+    const store = memoryStore(null);
+    const fetcher = provider((url) => {
+      if (url.pathname.endsWith("/profile")) return Response.json({ historyId: "12345678901234567890" });
+      throw new Error("unexpected_request");
+    });
+    await enableGmailInbox("admin");
+    expect(operations(fetcher)).toEqual(["profile"]);
+    expect(store.state()).toMatchObject({ historyId: "12345678901234567890", pageToken: null, watchExpiresAt: null, googleSubject: "subject1", oauthClientId: "client1" });
+    expect(store.repository.updateWatch).not.toHaveBeenCalled();
+    expect(store.rows.size).toBe(0);
+  });
+
+  it("keeps Admin authorization and mailbox identity checks for manual enablement", async () => {
+    const store = memoryStore();
+    const fetcher = provider((url) => Response.json(url.pathname.endsWith("/profile") ? { historyId: "99999999999999999998" } : {}));
+    await expect(enableGmailInbox("staff")).rejects.toThrow("forbidden");
+    mocks.access.mockResolvedValue({ ...access, googleSubject: "different" });
+    await expect(enableGmailInbox("admin")).rejects.toMatchObject({ code: "identity_mismatch" });
+    expect(operations(fetcher)).toEqual(["profile"]);
+    expect(store.state()?.historyId).toBe("90071992547409931234");
+    expect(store.repository.updateWatch).not.toHaveBeenCalled();
+  });
+
+  it("renewal is a no-op: no token refresh, watch request or watch state change", async () => {
+    const store = memoryStore();
+    const fetcher = provider(() => { throw new Error("must_not_read"); });
+    await renewGmailInboxWatch();
+    expect(mocks.access).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(store.state()).toEqual(initialState());
+  });
+
+  it("Sync now ingests post-boundary mail and Gmail read changes without a renewal warning", async () => {
+    const store = memoryStore();
+    const fetcher = provider((url) => {
+      if (url.pathname.endsWith("/history")) {
+        expect(url.searchParams.get("startHistoryId")).toBe("90071992547409931234");
+        return Response.json({ historyId: "90071992547409931299", history: [{ messagesAdded: [{ message: { id: "a" } }, { message: { id: "old" } }] }, { labelsRemoved: [{ message: { id: "a" }, labelIds: ["UNREAD"] }] }] });
+      }
+      if (url.pathname.endsWith("/a")) return Response.json({ ...message("a"), labelIds: ["INBOX", "UNREAD"] });
+      if (url.pathname.endsWith("/old")) return Response.json(message("old", boundary - 1));
+      throw new Error("unexpected_request");
+    });
+    expect(await syncGmailInbox({ renewWatch: true })).toEqual({ processed: 1, complete: true, busy: false });
+    expect(operations(fetcher)).toEqual(["history", "a", "old"]);
+    expect([...store.rows.keys()]).toEqual(["a"]);
+    expect(store.commits.some((entry) => entry.unreadChanges.some((change) => change.gmailMessageId === "a" && !change.unread))).toBe(true);
+    expect(store.state()).toMatchObject({ historyId: "90071992547409931299", pageToken: null, leaseToken: null, lastError: null, watchExpiresAt: null });
+    expect(store.repository.updateWatch).not.toHaveBeenCalled();
+  });
+
+  it("reports disabled and busy renewal requests without a watch warning", async () => {
+    memoryStore(null);
+    expect(await syncGmailInbox({ renewWatch: true })).toEqual({ processed: 0, complete: true, busy: false });
+    const store = memoryStore(); store.setBusy();
+    expect(await syncGmailInbox({ renewWatch: true })).toEqual({ processed: 0, complete: false, busy: true });
+    mocks.inbox.mockReturnValue(pushConfig);
+    expect(await syncGmailInbox({ renewWatch: true })).toEqual({ processed: 0, complete: false, busy: true, watchRenewalError: "gmail_watch_not_renewed" });
+  });
+
+  it("resumes a frozen candidate page across the time budget exactly as push mode does", async () => {
+    const store = memoryStore();
+    let now = boundary;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const fetcher = provider((url) => {
+      now += 12_000;
+      if (url.pathname.endsWith("/history")) return Response.json({ historyId: "90071992547409931300", history: [{ messagesAdded: ["a", "b", "c"].map((id) => ({ message: { id } })) }] });
+      return Response.json(message(url.pathname.split("/").at(-1)!));
+    });
+    expect(await syncGmailInbox({ renewWatch: true })).toEqual({ processed: 2, complete: false, busy: false });
+    expect(store.state()).toMatchObject({ historyId: "90071992547409931234", leaseToken: null });
+    expect(await syncGmailInbox({ renewWatch: true })).toEqual({ processed: 1, complete: true, busy: false });
+    expect(operations(fetcher)).toEqual(["history", "a", "b", "c"]);
+    expect(store.state()?.historyId).toBe("90071992547409931300");
+  });
+});
+
+describe("inbox configuration failures", () => {
+  const invalid = () => { throw new Error("Set GMAIL_INBOX_MODE to push for the production environment."); };
+
+  it("refuses enablement before any OAuth refresh, provider read or boundary write", async () => {
+    const store = memoryStore(null);
+    mocks.inbox.mockImplementation(invalid);
+    const fetcher = provider(() => { throw new Error("must_not_read"); });
+    await expect(enableGmailInbox("admin")).rejects.toThrow("Set GMAIL_INBOX_MODE");
+    expect(mocks.access).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(store.repository.enableSync).not.toHaveBeenCalled();
+    expect(store.state()).toBeNull();
+  });
+
+  it.each([{}, { renewWatch: true }])("refuses synchronization %o before any lease, token refresh or Gmail request", async (options) => {
+    const store = memoryStore();
+    mocks.inbox.mockImplementation(invalid);
+    const fetcher = provider(() => { throw new Error("must_not_read"); });
+    await expect(syncGmailInbox(options)).rejects.toThrow("Set GMAIL_INBOX_MODE");
+    expect(store.repository.getSyncState).not.toHaveBeenCalled();
+    expect(store.repository.claimSync).not.toHaveBeenCalled();
+    expect(mocks.access).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(store.state()).toEqual(initialState());
+  });
+
+  it("refuses watch renewal before any token refresh or Gmail request", async () => {
+    memoryStore();
+    mocks.inbox.mockImplementation(invalid);
+    const fetcher = provider(() => { throw new Error("must_not_read"); });
+    await expect(renewGmailInboxWatch()).rejects.toThrow("Set GMAIL_INBOX_MODE");
+    expect(mocks.access).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("still reconciles mail when a valid push watch returns an invalid expiry", async () => {
+    const store = memoryStore();
+    const fetcher = provider((url) => {
+      if (url.pathname.endsWith("/watch")) return Response.json({ historyId: "90071992547409939999", expiration: "0" });
+      if (url.pathname.endsWith("/history")) return Response.json({ historyId: "90071992547409931299", history: [{ messagesAdded: [{ message: { id: "a" } }] }] });
+      if (url.pathname.endsWith("/a")) return Response.json(message("a"));
+      throw new Error("unexpected_request");
+    });
+    expect(await syncGmailInbox({ renewWatch: true })).toEqual({ processed: 1, complete: true, busy: false, watchRenewalError: "gmail_watch_failed" });
+    expect(operations(fetcher)).toEqual(["watch", "history", "a"]);
+    expect(store.repository.updateWatch).not.toHaveBeenCalled();
+    expect(store.state()?.historyId).toBe("90071992547409931299");
+  });
+
+  it("push renewal registers the watch on the configured topic only", async () => {
+    const store = memoryStore();
+    const bodies: unknown[] = [];
+    provider((url, init) => {
+      if (url.pathname.endsWith("/watch")) { bodies.push(JSON.parse(String(init?.body))); return Response.json({ historyId: "99999999999999999999", expiration: String(Date.now() + 86_400_000) }); }
+      throw new Error("unexpected_request");
+    });
+    await renewGmailInboxWatch();
+    expect(bodies).toEqual([{ topicName: pushConfig.topicName }]);
+    expect(store.state()?.watchExpiresAt).not.toBeNull();
+    expect(store.state()?.historyId).toBe("90071992547409931234");
   });
 });
 

@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/types";
 import { RepositoryError } from "../types";
@@ -7,6 +9,7 @@ import type {
   GmailAttempt,
   GmailConnection,
   GmailConnectionSummary,
+  GmailMailboxPolicy,
   NewGmailConnection,
 } from "./gmail-connection.entity";
 import type { GmailRepository } from "./gmail.repository";
@@ -14,6 +17,23 @@ import type { GmailRepository } from "./gmail.repository";
 type ConnectionRow = Database["public"]["Tables"]["gmail_connections"]["Row"];
 type SummaryRow = Omit<ConnectionRow, "refresh_token_ciphertext">;
 type AttemptRow = Database["public"]["Tables"]["gmail_oauth_attempts"]["Row"];
+
+/**
+ * Read-only contract for `gmail_mailbox_policy` from migration 0080_environment_mailbox.sql. The
+ * generated `Database` type predates that migration until types are regenerated from the verified
+ * development schema; this contract covers only the columns read here and grants no writes.
+ */
+type MailboxPolicyRow = { id: string; mailbox_email: string; push_subscription: string | null };
+type MailboxPolicySchema = {
+  __InternalSupabase: Database["__InternalSupabase"];
+  public: {
+    Tables: { gmail_mailbox_policy: { Row: MailboxPolicyRow; Insert: Record<string, never>; Update: Record<string, never>; Relationships: [] } };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};
 
 // This select is deliberately explicit: Settings reads never fetch ciphertext.
 const SUMMARY_SELECT = "id,mailbox_email,google_subject,oauth_client_id,granted_scopes,refresh_token_expires_at,status,connected_by,connected_at,last_checked_at,last_auth_error_code,revision,updated_at";
@@ -148,5 +168,17 @@ export class SupabaseGmailRepository implements GmailRepository {
     });
     if (error) throw persistenceError("recordCheck", error.code);
     return data;
+  }
+
+  async getMailboxPolicy(): Promise<GmailMailboxPolicy | null> {
+    // Same service-role client, viewed through the 0080 table contract above.
+    const client = getSupabaseAdmin() as unknown as SupabaseClient<MailboxPolicySchema>;
+    const { data, error } = await client
+      .from("gmail_mailbox_policy")
+      .select("id,mailbox_email,push_subscription")
+      .eq("id", "agency")
+      .maybeSingle();
+    if (error) throw persistenceError("getMailboxPolicy", error.code);
+    return data ? { mailboxEmail: data.mailbox_email, pushSubscription: data.push_subscription } : null;
   }
 }

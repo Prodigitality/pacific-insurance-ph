@@ -3,8 +3,8 @@ import "server-only";
 import addressparser from "nodemailer/lib/addressparser";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { isValidMailboxAddress, normalizeEmailRecipients, type EmailRecipients } from "@/lib/communications/email-recipients";
+import { SENDER_MAILBOX } from "@/lib/communications/outbound-email.types";
 
-export const AGENCY_MAILBOX = "admin@pacificinsuranceph.com";
 export const MAX_SELECTED_ATTACHMENT_BYTES = 25_000_000;
 /** Below Gmail's discovery-document send upload maximum of 36,700,160 bytes. */
 export const MAX_RAW_MIME_BYTES = 35_000_000;
@@ -25,6 +25,56 @@ export function parseSingleMailbox(value: string): string | null {
   if (parsed.length !== 1 || parsed[0].group || !parsed[0].address) return null;
   const address = parsed[0].address.trim();
   return isValidMailboxAddress(address) ? address.toLowerCase() : null;
+}
+
+/**
+ * Strictly parses one address-list header value; `undefined` (absent header) is an empty list.
+ * Folded lines are unfolded first. Unbalanced syntax, groups, invalid or repeated addresses return
+ * null, because nodemailer's address parser is intentionally forgiving.
+ */
+export function parseRecipientHeader(value: string | undefined): string[] | null {
+  if (value === undefined) return [];
+  const unfolded = value.replace(/\r?\n[ \t]+/g, " ").replace(/\t/g, " ");
+  if (/[\u0000-\u001f\u007f]/.test(unfolded) || !unfolded.trim()) return null;
+  let quoted = false;
+  let angle = false;
+  let commentDepth = 0;
+  let escaped = false;
+  let segmentHasContent = false;
+  for (const character of unfolded) {
+    if (escaped) { escaped = false; continue; }
+    if (character === "\\" && (quoted || commentDepth > 0)) { escaped = true; continue; }
+    if (commentDepth > 0) {
+      if (character === "(") commentDepth++;
+      if (character === ")") commentDepth--;
+      continue;
+    }
+    if (quoted) { if (character === "\"") quoted = false; continue; }
+    if (character === "," && !angle) {
+      if (!segmentHasContent) return null;
+      segmentHasContent = false;
+      continue;
+    }
+    if (character.trim()) segmentHasContent = true;
+    if (character === "\"") quoted = true;
+    else if (character === "(") commentDepth++;
+    else if (character === ")" || character === ":" || character === ";") return null;
+    else if (character === "<") { if (angle) return null; angle = true; }
+    else if (character === ">") { if (!angle) return null; angle = false; }
+  }
+  if (quoted || angle || commentDepth > 0 || escaped || !segmentHasContent) return null;
+  const parsed = addressparser(unfolded);
+  if (!parsed.length) return null;
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const mailbox of parsed) {
+    if (mailbox.group || !mailbox.address || !isValidMailboxAddress(mailbox.address)) return null;
+    const address = mailbox.address.toLowerCase();
+    if (seen.has(address)) return null;
+    seen.add(address);
+    result.push(address);
+  }
+  return result;
 }
 
 export interface OutboundMimeInput extends EmailRecipients {
@@ -61,7 +111,7 @@ export async function buildOutboundMime(input: OutboundMimeInput): Promise<Buffe
   const total = input.attachments.reduce((sum, file) => sum + file.bytes.length, 0);
   if (total > MAX_SELECTED_ATTACHMENT_BYTES) throw new OutboundMimeError("Selected attachments exceed 25 MB. Remove files before sending.");
   const composer = new MailComposer({
-    from: { name: "Pacific Insurance PH", address: AGENCY_MAILBOX },
+    from: { name: "Pacific Insurance PH", address: SENDER_MAILBOX },
     to: toRecipients.map((address) => ({ name: "", address })),
     ...(ccRecipients.length ? { cc: ccRecipients.map((address) => ({ name: "", address })) } : {}),
     subject: input.subject,

@@ -1,14 +1,13 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import addressparser from "nodemailer/lib/addressparser";
 
 import { nextLeadStage } from "@/components/hub/lead-config";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { getGmailReadAccess, getGmailSendAccess, type GmailAccess } from "@/lib/gmail/access";
+import { getGmailReadAccess, getGmailSendAccess, type GmailAccess, type GmailSendAccess } from "@/lib/gmail/access";
 import { gmailRequest } from "@/lib/gmail/api";
 import { decodeWords, gmailObject, headers as gmailHeaders } from "@/lib/gmail/mime";
-import { buildOutboundMime, MAX_BODY_BYTES, OUTBOUND_ID_HEADER, OutboundMimeError, parseSingleMailbox } from "@/lib/gmail/outbound-mime";
+import { buildOutboundMime, MAX_BODY_BYTES, OUTBOUND_ID_HEADER, OutboundMimeError, parseRecipientHeader, parseSingleMailbox } from "@/lib/gmail/outbound-mime";
 import { GmailAuthorizationError } from "@/lib/gmail/policy";
 import { getReplyDraft } from "@/lib/gmail/reply";
 import { InboxReviewError } from "@/lib/gmail/review";
@@ -33,7 +32,7 @@ import {
   EmailAttachmentError, loadReviewedAttachments, resolveEmailAttachments,
   type AttachmentContext, type AttachmentManifestEntry, type LoadedAttachment,
 } from "./email-attachments";
-import { EmailRecipientsError, isValidMailboxAddress, normalizeEmailRecipients, type EmailRecipients } from "./email-recipients";
+import { EmailRecipientsError, normalizeEmailRecipients, type EmailRecipients } from "./email-recipients";
 import {
   displayedSendState, EMAIL_SEND_ERROR_MESSAGES, SENDER_MAILBOX,
   type EmailDraftSeed, type EmailOrigin, type EmailSendView, type LeadAdvanceSuggestion, type PrepareEmailInput,
@@ -57,7 +56,7 @@ export class OutboundEmailError extends Error {
 
 const REPOSITORY_MESSAGES: Record<string, string> = {
   outbound_forbidden: "Only active Admin and Staff accounts can send email from the agency mailbox.",
-  outbound_connection: "Gmail sending is not connected. An Admin must reconnect admin@pacificinsuranceph.com.",
+  outbound_connection: `Gmail sending is not connected. An Admin must reconnect ${SENDER_MAILBOX}.`,
   outbound_intent_conflict: "This email changed after it was prepared. Review it again before sending.",
   outbound_required_recipient: "Keep the selected Pacific Cross officer or original sender/Reply-To in To. Reload and review the required recipient.",
   outbound_recipients_reload_required: "This email uses an older recipient format. Reload it and review all To and CC recipients before sending.",
@@ -332,7 +331,7 @@ export interface OutboundEmailDeps {
   resolveAttachments: (draft: EmailDraftSeed, context: AttachmentContext) => Promise<LoadedAttachment[]>;
   loadReviewed: (manifest: AttachmentManifestEntry[], draft: EmailDraftSeed, context: AttachmentContext) => Promise<LoadedAttachment[]>;
   connection: () => Promise<{ googleSubject: string; oauthClientId: string; status: string } | null>;
-  sendAccess: () => Promise<GmailAccess>;
+  sendAccess: () => Promise<GmailSendAccess>;
   readAccess: () => Promise<GmailAccess>;
   send: typeof sendGmailMessage;
   gmailRead: <T>(path: string, access: GmailAccess) => Promise<T>;
@@ -390,53 +389,6 @@ function recipientsForOrigin(draft: EmailRecipients, requiredTo: string | null):
     recipients.toRecipients.unshift(address);
   }
   return recipients;
-}
-
-/** Gmail headers may contain quoted names and folded lines; never use the UI tokenizer here. */
-function headerRecipients(value: string | undefined): string[] | null {
-  if (value === undefined) return [];
-  const unfolded = value.replace(/\r?\n[ \t]+/g, " ").replace(/\t/g, " ");
-  if (/[\u0000-\u001f\u007f]/.test(unfolded) || !unfolded.trim()) return null;
-  // The provider parser is intentionally forgiving; reject unbalanced header syntax first.
-  let quoted = false;
-  let angle = false;
-  let commentDepth = 0;
-  let escaped = false;
-  let segmentHasContent = false;
-  for (const character of unfolded) {
-    if (escaped) { escaped = false; continue; }
-    if (character === "\\" && (quoted || commentDepth > 0)) { escaped = true; continue; }
-    if (commentDepth > 0) {
-      if (character === "(") commentDepth++;
-      if (character === ")") commentDepth--;
-      continue;
-    }
-    if (quoted) { if (character === "\"") quoted = false; continue; }
-    if (character === "," && !angle) {
-      if (!segmentHasContent) return null;
-      segmentHasContent = false;
-      continue;
-    }
-    if (character.trim()) segmentHasContent = true;
-    if (character === "\"") quoted = true;
-    else if (character === "(") commentDepth++;
-    else if (character === ")" || character === ":" || character === ";") return null;
-    else if (character === "<") { if (angle) return null; angle = true; }
-    else if (character === ">") { if (!angle) return null; angle = false; }
-  }
-  if (quoted || angle || commentDepth > 0 || escaped || !segmentHasContent) return null;
-  const parsed = addressparser(unfolded);
-  if (!parsed.length) return null;
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const mailbox of parsed) {
-    if (mailbox.group || !mailbox.address || !isValidMailboxAddress(mailbox.address)) return null;
-    const address = mailbox.address.toLowerCase();
-    if (seen.has(address)) return null;
-    seen.add(address);
-    result.push(address);
-  }
-  return result;
 }
 
 export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps> = {}) {
@@ -525,7 +477,7 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
 
     let attachments: LoadedAttachment[];
     let raw: Buffer;
-    let access: GmailAccess;
+    let access: GmailSendAccess;
     try {
       const reviewed = selectionFromManifest(row);
       // Re-resolve authority from current records; a changed checklist or source fails here, never silently.
@@ -557,6 +509,8 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
       if (error instanceof GmailAuthorizationError && error.permanent) {
         return toEmailSendView(await deps.repository().failPrepared(actor.id, row.id, "gmail_send_auth_required"), deps.now());
       }
+      // A development database whose mailbox policy disagrees with configuration needs setup, not a retry.
+      if (error instanceof GmailAuthorizationError && error.code === "mailbox_policy_mismatch") throw new OutboundEmailError(error.message, 503);
       // Transient: nothing was dispatched and the reviewed intent stays ready.
       throw new OutboundEmailError("Google could not be reached. Nothing was sent; try Send again.", 503);
     }
@@ -635,8 +589,8 @@ export function createOutboundEmailService(overrides: Partial<OutboundEmailDeps>
         if (duplicate) return null;
         const labels = Array.isArray(full.labelIds) ? full.labelIds : [];
         const from = parseSingleMailbox((rawHeaders.get("from") ?? "").replace(/\r?\n[ \t]+/g, " "));
-        const to = headerRecipients(rawHeaders.get("to"));
-        const cc = headerRecipients(rawHeaders.get("cc"));
+        const to = parseRecipientHeader(rawHeaders.get("to"));
+        const cc = parseRecipientHeader(rawHeaders.get("cc"));
         const sameTo = to !== null && to.length === row.toRecipients.length && row.toRecipients.every((address) => to.includes(address));
         const sameCc = cc !== null && cc.length === row.ccRecipients.length && row.ccRecipients.every((address) => cc.includes(address));
         const sameSubject = decodeWords(header.get("subject") ?? "") === row.subject.trim();

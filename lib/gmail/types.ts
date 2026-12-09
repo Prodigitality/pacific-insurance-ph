@@ -1,3 +1,5 @@
+import { SENDER_MAILBOX } from "@/lib/communications/outbound-email.types";
+
 export type GmailConnectionState = "disconnected" | "connected" | "reconnect_required";
 
 /** The only mailbox connection data allowed in Settings client props. */
@@ -24,7 +26,8 @@ export const GMAIL_CALLBACK_MESSAGES: Record<string, string> = {
   cancelled: "Google authorization was cancelled. Any existing connection was kept.",
   invalid_attempt: "This authorization attempt expired or was already used. Start Connect Gmail again.",
   forbidden: "Only an active CRM Admin can connect this mailbox.",
-  identity_mismatch: "Authorize admin@pacificinsuranceph.com. Any existing connection was kept.",
+  identity_mismatch: `Authorize ${SENDER_MAILBOX}. Any existing connection was kept.`,
+  mailbox_policy_mismatch: "The database mailbox policy does not match the configured Gmail sender. The connection was not changed.",
   unverified_email: "Google did not verify the mailbox address. The connection was not changed.",
   workspace_mismatch: "Authorize the Pacific Insurance PH Google Workspace mailbox.",
   missing_scope: "Gmail send permission was not granted. Reconnect and approve sending permission.",

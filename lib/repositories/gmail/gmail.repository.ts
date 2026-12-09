@@ -2,6 +2,7 @@ import type {
   GmailAttempt,
   GmailConnection,
   GmailConnectionSummary,
+  GmailMailboxPolicy,
   NewGmailConnection,
 } from "./gmail-connection.entity";
 
@@ -27,4 +28,6 @@ export interface GmailRepository {
     status: GmailConnection["status"],
     errorCode: string | null,
   ): Promise<boolean>;
+  /** Null when the singleton policy row is absent; callers fail closed. */
+  getMailboxPolicy(): Promise<GmailMailboxPolicy | null>;
 }

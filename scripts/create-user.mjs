@@ -2,30 +2,35 @@
  * Create (or update) a single staff user via the Supabase admin API, and the
  * matching public.users row. Email/password provider; email auto-confirmed.
  *
- *   USER_EMAIL=a@b.com USER_PASSWORD='secret' USER_NAME='Admin' USER_ROLE=Owner \
- *     node --env-file=.env.local scripts/create-user.mjs
+ * The target is always explicit and must match the loaded env file:
+ *
+ *   USER_EMAIL=a@example.invalid USER_PASSWORD='secret' USER_NAME='QA' USER_ROLE=Owner \
+ *     node --env-file=.env.local scripts/create-user.mjs \
+ *     --environment=development --project-ref=<development ref>
+ *
+ *   # retained production maintenance only:
+ *   USER_EMAIL=… USER_PASSWORD=… node --env-file=.env.production-maintenance.local \
+ *     scripts/create-user.mjs --environment=production --project-ref=lihekcuksskwipkajjyv \
+ *     --confirm-production=lihekcuksskwipkajjyv
  */
 import { createClient } from "@supabase/supabase-js";
 import WebSocket from "ws";
 
+import { guardScript } from "./development-targets.mjs";
+
 // supabase-js needs a WebSocket constructor at init; Node < 22 has none.
 if (typeof globalThis.WebSocket === "undefined") globalThis.WebSocket = WebSocket;
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const email = process.env.USER_EMAIL;
-const password = process.env.USER_PASSWORD;
+const target = guardScript({
+  policy: "explicit",
+  required: ["SUPABASE_SERVICE_ROLE_KEY", "USER_EMAIL", "USER_PASSWORD"],
+});
+const email = target.values.USER_EMAIL;
+const password = target.values.USER_PASSWORD;
 const fullName = process.env.USER_NAME ?? email;
 const role = process.env.USER_ROLE ?? "Owner";
 
-if (!url || !serviceKey || !email || !password) {
-  console.error(
-    "Missing env: need NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, USER_EMAIL, USER_PASSWORD.",
-  );
-  process.exit(1);
-}
-
-const supabase = createClient(url, serviceKey, {
+const supabase = createClient(target.url, target.values.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 

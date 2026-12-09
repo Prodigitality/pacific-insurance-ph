@@ -6,12 +6,13 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { toAppRole } from "@/lib/auth/permissions";
 import { getGmailRepository } from "@/lib/repositories/gmail";
 import { getInboxRepository } from "@/lib/repositories/inbox";
-import { gmailInboxConfigurationProblem } from "./inbox-config";
+import { gmailInboxConfigurationProblem, isManualGmailInbox } from "./inbox-config";
 import type { GmailConnectionStatus } from "./types";
 import { getGmailConfig, gmailConfigurationProblem } from "./config";
 import { decryptToken, encryptToken } from "./token-crypto";
 import { checkGmailRefresh, exchangeGmailCode, selectRefreshToken } from "./oauth";
 import { GMAIL_MODIFY_SCOPE, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE, GmailAuthorizationError, classifyGoogleError } from "./policy";
+import { requireGmailMailboxPolicy } from "./access";
 
 /** Always authorizes the actual CRM user, independent of the persona preview. */
 export async function requireGmailAdmin() {
@@ -34,7 +35,8 @@ export async function getGmailConnectionStatus(): Promise<GmailConnectionStatus 
     let inboxLoadProblem: string | null = null;
     try {
       const state = await getInboxRepository().getSyncState();
-      const watchProblem = state && (!state.watchExpiresAt || Date.parse(state.watchExpiresAt) <= Date.now()) ? "gmail_watch_expired" : null;
+      // Manual mode never registers a watch, so a missing expiry is expected rather than a health problem.
+      const watchProblem = state && !isManualGmailInbox() && (!state.watchExpiresAt || Date.parse(state.watchExpiresAt) <= Date.now()) ? "gmail_watch_expired" : null;
       inbox = { enabled: Boolean(state), lastSyncedAt: state?.lastSyncedAt ?? null, watchExpiresAt: state?.watchExpiresAt ?? null, lastError: state?.lastError ?? watchProblem, pending: state?.pending ?? false };
     } catch {
       inboxLoadProblem = "Incoming email status could not be loaded. Check database availability and the inbox migration.";
@@ -68,6 +70,7 @@ export async function completeGmailConnection(input: {
 }): Promise<string> {
   const config = getGmailConfig();
   const repo = getGmailRepository();
+  await requireGmailMailboxPolicy(config, repo);
   const stateHash = createHash("sha256").update(input.state).digest("hex");
   const browserHash = createHash("sha256").update(input.browserBinding).digest("hex");
   const attempt = await repo.consumeAttempt(stateHash, input.actorId, browserHash);
@@ -107,6 +110,7 @@ export async function completeGmailConnection(input: {
 export async function checkGmailConnection(actorId: string): Promise<void> {
   const config = getGmailConfig();
   const repo = getGmailRepository();
+  await requireGmailMailboxPolicy(config, repo);
   const connection = await repo.getCredentials();
   if (!connection) throw new GmailAuthorizationError("not_connected", false);
   if (connection.oauthClientId !== config.clientId || connection.mailboxEmail !== config.senderEmail) {

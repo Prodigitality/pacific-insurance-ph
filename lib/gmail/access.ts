@@ -1,7 +1,7 @@
 import "server-only";
 
-import { getGmailRepository } from "@/lib/repositories/gmail";
-import { getGmailConfig } from "./config";
+import { getGmailRepository, type GmailRepository } from "@/lib/repositories/gmail";
+import { getGmailConfig, type GmailConfig } from "./config";
 import { checkGmailRefresh } from "./oauth";
 import { classifyGoogleError, GmailAuthorizationError, requireModifyScope, requireReadScope, requireSendScope } from "./policy";
 import { decryptToken, encryptToken } from "./token-crypto";
@@ -12,6 +12,13 @@ export interface GmailAccess {
   oauthClientId: string;
 }
 
+/** Server-derived recipient policy enforced by the transport at dispatch time. */
+export type GmailDeliveryPolicy = Pick<GmailConfig, "environment" | "senderEmail" | "allowedRecipients">;
+
+export interface GmailSendAccess extends GmailAccess {
+  delivery: GmailDeliveryPolicy;
+}
+
 type GmailCapability = "read" | "send" | "modify";
 
 function requireCapability(capability: GmailCapability, scopes: string[]): void {
@@ -20,10 +27,22 @@ function requireCapability(capability: GmailCapability, scopes: string[]): void 
   else requireReadScope(scopes);
 }
 
+/**
+ * Development must prove its database carries the controlled mailbox and no push subscription
+ * before any OAuth or Gmail request. Production enforces its identity through database constraints.
+ */
+export async function requireGmailMailboxPolicy(config: GmailConfig, repo: GmailRepository = getGmailRepository()): Promise<void> {
+  if (config.environment !== "development") return;
+  const policy = await repo.getMailboxPolicy();
+  if (!policy || policy.mailboxEmail !== config.senderEmail || policy.pushSubscription !== null) {
+    throw new GmailAuthorizationError("mailbox_policy_mismatch", false);
+  }
+}
+
 /** Access tokens stay in server memory for one operation; never serialized or persisted. */
-async function getGmailAccess(capability: GmailCapability): Promise<GmailAccess> {
-  const config = getGmailConfig();
+async function getGmailAccess(capability: GmailCapability, config: GmailConfig): Promise<GmailAccess> {
   const repo = getGmailRepository();
+  await requireGmailMailboxPolicy(config, repo);
   const connection = await repo.getCredentials();
   if (!connection) throw new GmailAuthorizationError("not_connected", false);
   if (connection.status !== "connected") throw new GmailAuthorizationError("invalid_grant", true);
@@ -63,16 +82,18 @@ async function getGmailAccess(capability: GmailCapability): Promise<GmailAccess>
   }
 }
 
-export function getGmailReadAccess(): Promise<GmailAccess> {
-  return getGmailAccess("read");
+export async function getGmailReadAccess(): Promise<GmailAccess> {
+  return getGmailAccess("read", getGmailConfig());
 }
 
-/** Sending alone never requires the read grant. */
-export function getGmailSendAccess(): Promise<GmailAccess> {
-  return getGmailAccess("send");
+/** Sending alone never requires the read grant. The delivery policy is read from current configuration. */
+export async function getGmailSendAccess(): Promise<GmailSendAccess> {
+  const config = getGmailConfig();
+  const access = await getGmailAccess("send", config);
+  return { ...access, delivery: { environment: config.environment, senderEmail: config.senderEmail, allowedRecipients: config.allowedRecipients } };
 }
 
 /** Only for clearing Gmail's UNREAD label; api.ts allows no other mutation. */
-export function getGmailModifyAccess(): Promise<GmailAccess> {
-  return getGmailAccess("modify");
+export async function getGmailModifyAccess(): Promise<GmailAccess> {
+  return getGmailAccess("modify", getGmailConfig());
 }

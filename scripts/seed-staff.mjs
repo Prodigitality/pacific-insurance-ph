@@ -1,11 +1,15 @@
 /**
- * Bootstrap only: create the staff auth users (Matt, Eman) and their public.users rows on an
- * empty project. Matt signs in as the agency mailbox `admin@` (Phase J, DJ8); invite everyone
- * else from Settings → Team.
+ * Bootstrap only: create the real staff auth users (Matt, Eman) and their public.users rows on
+ * the empty production project. Matt signs in as the agency mailbox `admin@` (Phase J, DJ8);
+ * invite everyone else from Settings → Team. Production only: development uses the synthetic
+ * fixtures from scripts/seed-development.mjs and never receives real staff identities.
  *
- * Run from the project root with the service-role credentials loaded:
+ * Run from the project root with the retained production credentials loaded explicitly:
  *
- *   SEED_PASSWORD='your-strong-password' node --env-file=.env.local scripts/seed-staff.mjs
+ *   SEED_PASSWORD='your-strong-password' \
+ *     node --env-file=.env.production-maintenance.local scripts/seed-staff.mjs \
+ *     --environment=production --project-ref=lihekcuksskwipkajjyv \
+ *     --confirm-production=lihekcuksskwipkajjyv
  *
  * Idempotent: re-running updates the public.users row and leaves existing auth
  * users in place. Change SEED_PASSWORD or reset passwords from the Supabase
@@ -14,23 +18,18 @@
 import { createClient } from "@supabase/supabase-js";
 import WebSocket from "ws";
 
+import { guardScript } from "./development-targets.mjs";
+
 // supabase-js needs a WebSocket constructor at init; Node < 22 has none.
 if (typeof globalThis.WebSocket === "undefined") globalThis.WebSocket = WebSocket;
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const password = process.env.SEED_PASSWORD;
+const target = guardScript({
+  policy: "production",
+  required: ["SUPABASE_SERVICE_ROLE_KEY", "SEED_PASSWORD"],
+});
+const password = target.values.SEED_PASSWORD;
 
-if (!url || !serviceKey) {
-  console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
-  process.exit(1);
-}
-if (!password) {
-  console.error("Missing SEED_PASSWORD env var (used for both staff accounts).");
-  process.exit(1);
-}
-
-const supabase = createClient(url, serviceKey, {
+const supabase = createClient(target.url, target.values.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 

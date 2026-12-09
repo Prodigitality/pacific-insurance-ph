@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.17"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -1796,6 +1796,13 @@ export type Database = {
             referencedRelation: "users"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "gmail_connections_mailbox_policy_fkey"
+            columns: ["mailbox_email"]
+            isOneToOne: false
+            referencedRelation: "gmail_mailbox_policy"
+            referencedColumns: ["mailbox_email"]
+          },
         ]
       }
       gmail_inbox_corrections: {
@@ -2045,7 +2052,22 @@ export type Database = {
           received_at?: string
           subscription?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "gmail_inbox_notifications_mailbox_policy_fkey"
+            columns: ["email_address"]
+            isOneToOne: false
+            referencedRelation: "gmail_mailbox_policy"
+            referencedColumns: ["mailbox_email"]
+          },
+          {
+            foreignKeyName: "gmail_inbox_notifications_subscription_policy_fkey"
+            columns: ["subscription"]
+            isOneToOne: false
+            referencedRelation: "gmail_mailbox_policy"
+            referencedColumns: ["push_subscription"]
+          },
+        ]
       }
       gmail_inbox_sync: {
         Row: {
@@ -2122,6 +2144,28 @@ export type Database = {
           },
         ]
       }
+      gmail_mailbox_policy: {
+        Row: {
+          id: string
+          mailbox_email: string
+          push_subscription: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          mailbox_email: string
+          push_subscription?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          mailbox_email?: string
+          push_subscription?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       gmail_oauth_attempts: {
         Row: {
           baseline_revision: number
@@ -2180,6 +2224,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -2201,8 +2246,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -2214,6 +2257,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }
         ComputedFields: never
@@ -2223,6 +2267,7 @@ export type Database = {
           actor_id: string
           attachments?: NonNullable<Json>
           body: string
+          cc_recipients?: string[]
           client_id: string
           communication_id: string
           created_at?: string
@@ -2244,8 +2289,6 @@ export type Database = {
           prepared_by: string
           provider_http_status?: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients?: string[]
           repeat_of?: string | null
           reply_to_message_id?: string | null
           requested_thread_id?: string | null
@@ -2257,6 +2300,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name?: string | null
+          to_recipients: string[]
           updated_at?: string
         }
         Update: {
@@ -2265,6 +2309,7 @@ export type Database = {
           actor_id?: string
           attachments?: NonNullable<Json>
           body?: string
+          cc_recipients?: string[]
           client_id?: string
           communication_id?: string
           created_at?: string
@@ -2286,8 +2331,6 @@ export type Database = {
           prepared_by?: string
           provider_http_status?: number | null
           recipient_email?: string
-          to_recipients?: string[]
-          cc_recipients?: string[]
           repeat_of?: string | null
           reply_to_message_id?: string | null
           requested_thread_id?: string | null
@@ -2299,6 +2342,7 @@ export type Database = {
           target_id?: string
           target_kind?: string
           template_name?: string | null
+          to_recipients?: string[]
           updated_at?: string
         }
         Relationships: [
@@ -2350,6 +2394,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "gmail_inbox_messages"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gmail_outbound_messages_sender_policy_fkey"
+            columns: ["sender_email"]
+            isOneToOne: false
+            referencedRelation: "gmail_mailbox_policy"
+            referencedColumns: ["mailbox_email"]
           },
         ]
       }
@@ -3390,6 +3441,7 @@ export type Database = {
       renewal_email_drafts: {
         Row: {
           body: string
+          cc_recipients: string[]
           communication_id: string | null
           created_at: string
           dismissal_reason: string | null
@@ -3401,19 +3453,19 @@ export type Database = {
           merge_context: NonNullable<Json>
           outbound_message_id: string | null
           recipient_email: string | null
-          to_recipients: string[]
-          cc_recipients: string[]
           renewal_id: string
           rule_id: string
           status: string
           subject: string
           task_id: string
+          to_recipients: string[]
           updated_at: string
           gmail_outbound_renewal_due: boolean | null
         }
         ComputedFields: "gmail_outbound_renewal_due"
         Insert: {
           body: string
+          cc_recipients?: string[]
           communication_id?: string | null
           created_at?: string
           dismissal_reason?: string | null
@@ -3425,17 +3477,17 @@ export type Database = {
           merge_context: NonNullable<Json>
           outbound_message_id?: string | null
           recipient_email?: string | null
-          to_recipients?: string[]
-          cc_recipients?: string[]
           renewal_id: string
           rule_id: string
           status?: string
           subject: string
           task_id: string
+          to_recipients?: string[]
           updated_at?: string
         }
         Update: {
           body?: string
+          cc_recipients?: string[]
           communication_id?: string | null
           created_at?: string
           dismissal_reason?: string | null
@@ -3447,13 +3499,12 @@ export type Database = {
           merge_context?: NonNullable<Json>
           outbound_message_id?: string | null
           recipient_email?: string | null
-          to_recipients?: string[]
-          cc_recipients?: string[]
           renewal_id?: string
           rule_id?: string
           status?: string
           subject?: string
           task_id?: string
+          to_recipients?: string[]
           updated_at?: string
         }
         Relationships: [
@@ -4643,18 +4694,6 @@ export type Database = {
       }
     }
     Functions: {
-      email_mailbox_valid: {
-        Args: { p_address: string }
-        Returns: boolean
-      }
-      email_recipients_valid: {
-        Args: { p_to: string[]; p_cc: string[]; p_allow_empty?: boolean }
-        Returns: boolean
-      }
-      gmail_outbound_required_to: {
-        Args: { p_origin: Json; p_external_contact_id: string; p_legacy_primary?: string }
-        Returns: string
-      }
       add_application_medical_questionnaire: {
         Args: {
           p_actor_id: string
@@ -4738,6 +4777,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -4759,8 +4799,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -4772,6 +4810,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }
         SetofOptions: {
@@ -4958,6 +4997,11 @@ export type Database = {
         Args: { p_actor_id: string; p_document_id: string; p_target: Json }
         Returns: Json
       }
+      email_mailbox_valid: { Args: { p_address: string }; Returns: boolean }
+      email_recipients_valid: {
+        Args: { p_allow_empty?: boolean; p_cc: string[]; p_to: string[] }
+        Returns: boolean
+      }
       enable_gmail_inbox: {
         Args: { p_actor_id: string; p_input: Json }
         Returns: {
@@ -5004,6 +5048,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -5025,8 +5070,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5038,6 +5081,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }
         SetofOptions: {
@@ -5067,6 +5111,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -5088,8 +5133,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5101,6 +5144,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }
         SetofOptions: {
@@ -5133,6 +5177,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -5154,8 +5199,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5167,6 +5210,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }[]
         SetofOptions: {
@@ -5235,6 +5279,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -5256,8 +5301,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5269,6 +5312,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }[]
         SetofOptions: {
@@ -5352,6 +5396,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      gmail_outbound_required_to: {
+        Args: {
+          p_external_contact_id: string
+          p_legacy_primary?: string
+          p_origin: Json
+        }
+        Returns: string
+      }
       gmail_outbound_source_key: {
         Args: { p_origin: Json; p_recipient: string }
         Returns: string
@@ -5405,6 +5457,7 @@ export type Database = {
           accepted_at: string
           actor_name: string
           attachment_count: number
+          cc_recipients: string[]
           client_id: string
           client_name: string
           client_reference: string
@@ -5414,12 +5467,11 @@ export type Database = {
           id: string
           occurred_at: string
           origin_type: string
-          to_recipients: string[]
-          cc_recipients: string[]
           subject: string
           target_id: string
           target_kind: string
           thread_mismatch: boolean
+          to_recipients: string[]
         }[]
       }
       list_gmail_inbox_messages: {
@@ -5487,6 +5539,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -5508,8 +5561,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5521,6 +5572,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }[]
         SetofOptions: {
@@ -5569,6 +5621,7 @@ export type Database = {
           actor_id: string
           attachments: NonNullable<Json>
           body: string
+          cc_recipients: string[]
           client_id: string
           communication_id: string
           created_at: string
@@ -5590,8 +5643,6 @@ export type Database = {
           prepared_by: string
           provider_http_status: number | null
           recipient_email: string
-          to_recipients: string[]
-          cc_recipients: string[]
           repeat_of: string | null
           reply_to_message_id: string | null
           requested_thread_id: string | null
@@ -5603,6 +5654,7 @@ export type Database = {
           target_id: string
           target_kind: string
           template_name: string | null
+          to_recipients: string[]
           updated_at: string
         }
         SetofOptions: {
@@ -5750,15 +5802,16 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_body?: string
+          p_cc_recipients?: string[]
           p_draft_id: string
           p_expected_updated_at: string
           p_operation: string
-          p_to_recipients?: string[]
-          p_cc_recipients?: string[]
           p_subject?: string
+          p_to_recipients?: string[]
         }
         Returns: {
           body: string
+          cc_recipients: string[]
           communication_id: string | null
           created_at: string
           dismissal_reason: string | null
@@ -5770,13 +5823,12 @@ export type Database = {
           merge_context: NonNullable<Json>
           outbound_message_id: string | null
           recipient_email: string | null
-          to_recipients: string[]
-          cc_recipients: string[]
           renewal_id: string
           rule_id: string
           status: string
           subject: string
           task_id: string
+          to_recipients: string[]
           updated_at: string
         }
         SetofOptions: {

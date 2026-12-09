@@ -9,9 +9,18 @@
  * its `library/` storage objects, external_contacts, integration settings, payment_channels,
  * requirement templates, and audit/activity rows that are not about client data.
  *
- *   node scripts/clear-client-data.mjs                       # dry run (default): counts only
- *   node scripts/clear-client-data.mjs --backup              # dry run + write the backup
- *   node scripts/clear-client-data.mjs --apply --confirm=CLEAR-CLIENT-DATA
+ * The target is always explicit and must match the env file loaded with --env-file:
+ *
+ *   node --env-file=.env.local scripts/clear-client-data.mjs \
+ *     --environment=development --project-ref=<development ref>   # dry run (default): counts only
+ *   … --backup                                                     # dry run + write the backup
+ *   … --apply --confirm=CLEAR-CLIENT-DATA
+ *
+ * Production additionally loads the retained maintenance file and confirms the project:
+ *
+ *   node --env-file=.env.production-maintenance.local scripts/clear-client-data.mjs \
+ *     --environment=production --project-ref=lihekcuksskwipkajjyv \
+ *     --confirm-production=lihekcuksskwipkajjyv [--backup | --apply --confirm=CLEAR-CLIENT-DATA]
  *
  * --apply always writes the backup first (rows as JSON + the storage files) and refuses to
  * delete anything if the backup fails. Default backup dir is outside the repo, because it holds
@@ -22,10 +31,12 @@
  * strictly smaller dataset; re-running --apply finishes the job.
  */
 import { createClient } from "@supabase/supabase-js";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import WebSocket from "ws";
+
+import { guardScript } from "./development-targets.mjs";
 
 if (typeof globalThis.WebSocket === "undefined") globalThis.WebSocket = WebSocket;
 
@@ -52,30 +63,10 @@ if (APPLY && opt("confirm") !== CONFIRM_PHRASE) {
   process.exit(1);
 }
 
-/* ---------- env ---------- */
-function loadEnv() {
-  const out = {};
-  const path = new URL("../.env.local", import.meta.url);
-  try {
-    for (const line of readFileSync(path, "utf8").split("\n")) {
-      const trimmed = line.trim().replace(/^export\s+/, "");
-      if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
-      const i = trimmed.indexOf("=");
-      out[trimmed.slice(0, i).trim()] = trimmed.slice(i + 1).trim().replace(/^["']|["']$/g, "");
-    }
-  } catch {
-    /* fall through to process.env */
-  }
-  return (k) => process.env[k] ?? out[k];
-}
-const env = loadEnv();
-const SUPABASE_URL = env("NEXT_PUBLIC_SUPABASE_URL");
-const SERVICE_KEY = env("SUPABASE_SERVICE_ROLE_KEY");
-if (!SUPABASE_URL || !SERVICE_KEY) {
-  console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY (.env.local).");
-  process.exit(1);
-}
-const db = createClient(SUPABASE_URL, SERVICE_KEY, {
+/* ---------- target ---------- */
+const supabaseTarget = guardScript({ policy: "explicit", required: ["SUPABASE_SERVICE_ROLE_KEY"] });
+const SUPABASE_URL = supabaseTarget.url;
+const db = createClient(SUPABASE_URL, supabaseTarget.values.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 

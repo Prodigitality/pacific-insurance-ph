@@ -7,6 +7,7 @@ import { queueDueRenewalEmailsAction, saveRenewalEmailRuleAction } from "@/app/(
 import type { ExternalContact } from "@/lib/repositories/external-contacts/external-contact.entity";
 import type { RenewalDateBasis, RenewalEmailRule, RenewalEmailRuleUpdate, RenewalQueueCounts } from "@/lib/repositories/renewal-automation/renewal-automation.entity";
 import type { EmailTemplate } from "@/lib/repositories/templates";
+import { SENDER_MAILBOX } from "@/lib/communications/outbound-email.types";
 import { MERGE_FIELDS } from "@/lib/templates/merge";
 import { INPUT } from "@/components/hub/primitives";
 
@@ -53,7 +54,7 @@ export function RenewalEmailRulesTab({ rules, templates, contacts, canEdit }: {
         <div className="max-w-[720px]">
           <h3 className="text-[15px] font-bold">Renewal email rules</h3>
           <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
-            Due rules create email drafts for review, with one draft per rule per renewal cycle. Re-running refreshes eligible drafts without creating duplicates. Nothing is sent automatically: Admin or Staff review each draft and send it from admin@pacificinsuranceph.com. Drafts logged before Gmail sending stay marked as logged only.
+            Due rules create email drafts for review, with one draft per rule per renewal cycle. Re-running refreshes eligible drafts without creating duplicates. Nothing is sent automatically: Admin or Staff review each draft and send it from {SENDER_MAILBOX}. Drafts logged before Gmail sending stay marked as logged only.
           </p>
           {!canEdit && <p className="mt-2 text-[12.5px] text-muted-foreground">Admin controls rule settings and queue runs. Staff can view rules and review drafts from Tasks.</p>}
         </div>

@@ -12,6 +12,7 @@ import type { LibraryDocument } from "@/lib/repositories/document-library/docume
 import type { EmailTemplate } from "@/lib/repositories/templates/email-template.entity";
 import { fillTemplate } from "@/lib/templates/merge";
 import { cn } from "@/lib/utils";
+import { SENDER_MAILBOX } from "@/lib/communications/outbound-email.types";
 import { isSelectProduct, plansForSelectVariant, planLimitDescription, SELECT_VARIANTS, selectLimitBasis, type SelectVariant } from "@/lib/products/select-variant";
 import { groupRequirementSections, requirementLabel, requirementSection } from "@/lib/applications/requirement-sections";
 import { I } from "../../icons";
@@ -718,8 +719,8 @@ export function Step5({
         />
         {f.sendEmail && (
           <p className="mt-2 text-[11.5px] text-faint">
-            Nothing is sent when you create. The email opens afterwards for review, and is sent from
-            admin@pacificinsuranceph.com only when you press Send.
+            Nothing is sent when you create. The email opens afterwards for review, and is sent from{" "}
+            {SENDER_MAILBOX} only when you press Send.
           </p>
         )}
         {f.sendEmail && (

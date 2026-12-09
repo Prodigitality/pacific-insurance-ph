@@ -7,7 +7,10 @@ vi.mock("server-only", () => ({}));
 
 import { GmailSendError, sendGmailMessage } from "./send-api";
 
-const access = { accessToken: "synthetic-token", googleSubject: "subject1", oauthClientId: "client1" };
+const access = {
+  accessToken: "synthetic-token", googleSubject: "subject1", oauthClientId: "client1",
+  delivery: { environment: "production" as const, senderEmail: "admin@pacificinsuranceph.com", allowedRecipients: [] },
+};
 type Handler = (request: IncomingMessage, body: Buffer, response: ServerResponse) => void;
 
 let server: Server;

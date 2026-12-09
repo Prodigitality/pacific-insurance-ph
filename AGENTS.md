@@ -48,22 +48,23 @@ factory) as the pattern for new entities.
 
 ## Playwright MCP (E2E)
 
-The Playwright MCP browser is configured to start **pre-authenticated** as a test staff account, so
-sessions skip the login flow. Credentials live in `.env.local` (`PLAYWRIGHT_TEST_*`); the saved
-browser session is `.auth/staff.json` (gitignored — it holds a live token), loaded by the MCP via
-`--storage-state` in `.mcp.json`.
+Browser sessions must use the **separate development Supabase project**, never production.
+Start the local server on port 3010 after configuring `.env.local` from `.env.example`.
+Keep retained production maintenance credentials only in ignored
+`.env.production-maintenance.local`, loaded explicitly by an authorized maintenance command.
 
-**As of 2026-11-17 the test account (`playwright-staff@prodigitality.net`) is Inactive** (test-user
-cleanup), so sign-in and the saved session are refused, and `.auth/staff.json` was removed.
-`npm run auth:playwright` does not reactivate it (it never writes `status`). For an E2E session,
-an Admin reactivates it in Settings → Team, and deactivates it again afterwards. It keeps its
-history, including real QA Gmail sends, so it is deactivated rather than deleted.
+1. Set `APP_ENV=development`, `SUPABASE_PROJECT_REF` and the matching development URL/key tuple.
+2. Provision the labelled QA password fixtures with `scripts/seed-development.mjs`; supply
+   independent untracked passwords. Do not reactivate historical production QA accounts.
+3. Start `npm run dev -- --port 3010`, then `npm run auth:playwright`.
+4. Saved state lives at `.auth/development/<SUPABASE_PROJECT_REF>/staff.json`. Configure browser
+   consumers to use that exact development path; production state must never be loaded.
 
-(Re)generate the session on first setup, or whenever the MCP browser starts getting redirected to
-`/login` (the saved refresh token expired):
+`scripts/test-login.mjs` requires explicit `TEST_EMAIL` / `TEST_PASSWORD`; it has no real-user
+defaults. Scripts must be invoked with Node's explicit `--env-file` option. Development-only
+tools reject production even when production-maintenance confirmations are supplied.
 
-1. Start the dev server at `PLAYWRIGHT_BASE_URL` (default 3010): `npm run dev -- --port 3010`.
-2. `npm run auth:playwright` — provisions the account and writes `.auth/staff.json`.
-3. Restart Claude Code so the Playwright MCP reloads the saved session.
-
-To test the **login flow itself** (not pre-authed), use the library script `scripts/test-login.mjs`.
+Public Supabase values and `NEXT_PUBLIC_GMAIL_SENDER_EMAIL` are frozen during compilation.
+Build Preview and Production separately; never promote a development-built artifact.
+Development Gmail uses a dedicated controlled mailbox with a nonempty recipient allowlist
+and manual local sync; Preview must not have private Gmail credentials or production cron secrets.

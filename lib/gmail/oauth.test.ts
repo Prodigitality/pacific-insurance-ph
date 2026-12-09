@@ -8,10 +8,12 @@ import { encryptToken } from "./token-crypto";
 import { GmailAuthorizationError } from "./policy";
 
 const config: GmailConfig = {
+  environment: "production",
   clientId: "test-client.apps.googleusercontent.com",
   clientSecret: "synthetic-secret",
   redirectUri: "https://app.example.test/api/integrations/gmail/callback",
   senderEmail: "admin@pacificinsuranceph.com",
+  allowedRecipients: [],
   encryptionKey: Buffer.alloc(32, 1),
 };
 const identity = { googleSubject: "google-subject", mailboxEmail: config.senderEmail };

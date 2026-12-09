@@ -5,7 +5,7 @@ import { getInboxRepository } from "@/lib/repositories/inbox";
 import type { InboxSyncState, InboxUnreadChange, IncomingMessage } from "@/lib/repositories/inbox/inbox.entity";
 import { getGmailReadAccess, type GmailAccess } from "./access";
 import { GmailApiError, gmailRequest, GMAIL_REQUEST_TIMEOUT_MS } from "./api";
-import { getGmailInboxConfig } from "./inbox-config";
+import { getGmailInboxConfig, type GmailInboxConfig } from "./inbox-config";
 import { decodeGmailBase64, gmailObject, gmailParts, parseGmailMessage } from "./mime";
 import { GmailAuthorizationError } from "./policy";
 
@@ -60,8 +60,8 @@ function identityMatches(state: InboxSyncState, access: GmailAccess): void {
   if (state.googleSubject !== access.googleSubject || state.oauthClientId !== access.oauthClientId) throw new GmailAuthorizationError("identity_mismatch", true);
 }
 
-async function registerWatch(access: GmailAccess): Promise<string> {
-  const watch = gmailObject(await gmailRequest<unknown>("watch", { method: "POST", body: { topicName: getGmailInboxConfig().topicName }, access }));
+async function registerWatch(access: GmailAccess, topicName: string): Promise<string> {
+  const watch = gmailObject(await gmailRequest<unknown>("watch", { method: "POST", body: { topicName }, access }));
   decimal(watch.historyId);
   if (typeof watch.expiration !== "string" || !/^\d{1,16}$/.test(watch.expiration)) throw new Error("gmail_invalid_watch_expiry");
   const expiry = Number(watch.expiration);
@@ -71,6 +71,8 @@ async function registerWatch(access: GmailAccess): Promise<string> {
 
 /** Only an explicit, repository-authorized Admin action creates this forward-only boundary. */
 export async function enableGmailInbox(actorId: string): Promise<void> {
+  // Resolve delivery mode before any provider read, so a misconfigured push setup cannot persist a watchless boundary.
+  const inbox = getGmailInboxConfig();
   const repository = getInboxRepository();
   const access = await getGmailReadAccess();
   const existing = await repository.getSyncState();
@@ -81,7 +83,9 @@ export async function enableGmailInbox(actorId: string): Promise<void> {
   const enabledAt = new Date().toISOString();
   const state = await repository.enableSync({ googleSubject: access.googleSubject, oauthClientId: access.oauthClientId, historyId: decimal(profile.historyId), enabledAt, watchExpiresAt: null }, actorId);
   identityMatches(state, access);
-  const expiresAt = await registerWatch(access);
+  // Manual mode has no push delivery: Sync now / cron read history from this boundary.
+  if (inbox.mode !== "push") return;
+  const expiresAt = await registerWatch(access, inbox.topicName);
   await repository.updateWatch(access.googleSubject, expiresAt);
 }
 
@@ -89,10 +93,12 @@ export async function renewGmailInboxWatch(): Promise<void> {
   const repository = getInboxRepository();
   const state = await repository.getSyncState();
   if (!state) return;
+  const inbox = getGmailInboxConfig();
+  if (inbox.mode !== "push") return;
   const access = await getGmailReadAccess();
   identityMatches(state, access);
   // Watch's returned historyId must NEVER replace the ingestion cursor.
-  await repository.updateWatch(access.googleSubject, await registerWatch(access));
+  await repository.updateWatch(access.googleSubject, await registerWatch(access, inbox.topicName));
 }
 
 /** Candidate new-message ids, plus UNREAD label changes in history order (the last per message wins). */
@@ -141,7 +147,11 @@ class SyncBudgetReached extends Error {}
 
 export async function syncGmailInbox(options: { renewWatch?: boolean } = {}): Promise<{ processed: number; complete: boolean; busy: boolean; watchRenewalError?: string }> {
   const deadline = Date.now() + SYNC_BUDGET_MS;
-  const watchResult: { watchRenewalError?: string } = options.renewWatch ? { watchRenewalError: "gmail_watch_not_renewed" } : {};
+  // Invalid environment/mode configuration fails closed before any repository lease, token refresh or Gmail request.
+  const inbox = getGmailInboxConfig();
+  // Manual mode has no watch, so a renewal request is satisfied without contacting Gmail or warning.
+  const renewWatch = options.renewWatch === true && inbox.mode === "push";
+  const watchResult: { watchRenewalError?: string } = renewWatch ? { watchRenewalError: "gmail_watch_not_renewed" } : {};
   const repository = getInboxRepository();
   const initial = await repository.getSyncState();
   if (!initial) return { processed: 0, complete: true, busy: false, ...watchResult };
@@ -163,10 +173,10 @@ export async function syncGmailInbox(options: { renewWatch?: boolean } = {}): Pr
       if (Date.now() + GMAIL_REQUEST_TIMEOUT_MS + 2_000 > deadline) throw new SyncBudgetReached();
       return gmailObject(await gmailRequest<unknown>(path, { access }));
     };
-    if (options.renewWatch) {
+    if (renewWatch && inbox.mode === "push") {
       if (Date.now() + GMAIL_REQUEST_TIMEOUT_MS + 2_000 > deadline) throw new SyncBudgetReached();
       try {
-        await repository.updateWatch(access.googleSubject, await registerWatch(access));
+        await repository.updateWatch(access.googleSubject, await registerWatch(access, inbox.topicName));
         delete watchResult.watchRenewalError;
       } catch (error) {
         // A failed watch must not prevent recovery of messages through the existing cursor.

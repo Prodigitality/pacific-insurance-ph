@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { beginGmailConnectionAction, checkGmailConnectionAction, enableIncomingGmailAction, syncIncomingGmailAction } from "@/app/(app)/settings/gmail-actions";
+import { SENDER_MAILBOX } from "@/lib/communications/outbound-email.types";
 import { GMAIL_CALLBACK_MESSAGES, type GmailConnectionStatus } from "@/lib/gmail/types";
 import { Btn, Pill } from "@/components/hub/primitives";
 import { I } from "@/components/hub/icons";
@@ -63,7 +64,7 @@ export function GmailConnectionCard({ connection, canManage, callbackResult }: {
     }
   });
 
-  const mailbox = connection.mailboxEmail ?? "admin@pacificinsuranceph.com";
+  const mailbox = connection.mailboxEmail ?? SENDER_MAILBOX;
   const connState: State = connection.status === "connected" ? { text: "Connected", tone: "green" }
     : connection.status === "reconnect_required" ? { text: "Reconnect required", tone: "amber" }
       : connection.status === "disconnected" ? { text: "Disconnected", tone: "slate" } : { text: "Status unavailable", tone: "slate" };

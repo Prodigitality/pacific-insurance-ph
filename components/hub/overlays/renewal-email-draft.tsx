@@ -12,7 +12,7 @@ import { EmailRecipientFields } from "@/components/email/email-recipients";
 import { EmailSendControls } from "@/components/email/email-send-controls";
 import type { EmailSendPhase } from "@/components/email/email-send-controller";
 import { RecentEmailSends } from "@/components/email/recent-email-sends";
-import type { EmailDraftSeed } from "@/lib/communications/outbound-email.types";
+import { SENDER_MAILBOX, type EmailDraftSeed } from "@/lib/communications/outbound-email.types";
 import type { RenewalEmailDraft } from "@/lib/repositories/renewal-automation/renewal-automation.entity";
 import { Btn, Field, INPUT } from "../primitives";
 import { Modal } from "./modal";
@@ -166,7 +166,7 @@ export function RenewalEmailDraftModal({ draftId, onClose }: { draftId: string; 
       <h3 className="text-[16px] font-bold tracking-[-0.01em]">Renewal email draft</h3>
       {editable && (
         <p className="mt-3 rounded-md border border-border-soft bg-surface-2 p-3 text-[12.5px] leading-relaxed text-muted-foreground">
-          Review the email, then send it from admin@pacificinsuranceph.com. Sending completes the linked task once Gmail accepts it; it does not advance the renewal.
+          Review the email, then send it from {SENDER_MAILBOX}. Sending completes the linked task once Gmail accepts it; it does not advance the renewal.
         </p>
       )}
       {loading && <p role="status" className="mt-4 text-[13px] text-muted-foreground">Loading draft…</p>}
@@ -194,7 +194,7 @@ export function RenewalEmailDraftModal({ draftId, onClose }: { draftId: string; 
             />
           )}
           {draft.status === "Dismissed" && <p className="mt-4 text-[13px] text-muted-foreground">Dismissal reason: {draft.dismissalReason ?? "No reason recorded."}</p>}
-          {draft.status === "Sent" && <p className="mt-4 text-[13px] text-muted-foreground">Sent — accepted by Gmail from admin@pacificinsuranceph.com. Delivery and reading are not confirmed. The email is recorded in the client timeline.</p>}
+          {draft.status === "Sent" && <p className="mt-4 text-[13px] text-muted-foreground">Sent — accepted by Gmail from {SENDER_MAILBOX}. Delivery and reading are not confirmed. The email is recorded in the client timeline.</p>}
           {draft.status === "Logged" && <p className="mt-4 text-[13px] text-muted-foreground">Logged only — this email was not sent by the CRM.</p>}
           {editable && <p className="mt-4 text-[12px] text-subtle">Dismiss draft cancels the generated task without sending an email. Completing the task checkbox separately does not send an email.</p>}
           <div className="mt-4">

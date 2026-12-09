@@ -2,7 +2,7 @@ import { OAuth2Client } from "google-auth-library";
 import { revalidatePath } from "next/cache";
 import { getGmailConfig } from "@/lib/gmail/config";
 import { getInboxRepository } from "@/lib/repositories/inbox";
-import { getGmailInboxConfig } from "@/lib/gmail/inbox-config";
+import { getGmailInboxConfig, type GmailInboxConfig } from "@/lib/gmail/inbox-config";
 import { isGmailPushIdentity, parseGmailNotification } from "@/lib/gmail/notifications";
 import { syncGmailInbox } from "@/lib/gmail/sync";
 
@@ -14,9 +14,12 @@ const responseHeaders = { "Cache-Control": "private, no-store" };
 const reply = (status: number) => new Response(null, { status, headers: responseHeaders });
 
 export async function POST(request: Request) {
-  let config;
+  let config: GmailInboxConfig;
   let mailbox: string;
-  try { config = getGmailInboxConfig(); mailbox = getGmailConfig().senderEmail; } catch { return reply(503); }
+  try { config = getGmailInboxConfig(); } catch { return reply(503); }
+  // Manual inbox mode never accepts push delivery: refuse before token verification or enqueue.
+  if (config.mode !== "push") return reply(503);
+  try { mailbox = getGmailConfig().senderEmail; } catch { return reply(503); }
   const authorization = request.headers.get("authorization") ?? "";
   if (authorization.length > 16384 || !/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authorization)) return reply(401);
   try {

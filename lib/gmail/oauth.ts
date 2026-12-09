@@ -86,7 +86,7 @@ export async function exchangeGmailCode(
       const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: config.clientId });
       const payload = ticket.getPayload();
       if (!payload) throw new GmailAuthorizationError("invalid_identity", true);
-      identity = verifyGoogleIdClaims(payload, config.clientId, config.senderEmail, nonceHash);
+      identity = verifyGoogleIdClaims(payload, config.clientId, config, nonceHash);
     } catch (error) {
       const classified = classifyGoogleError(error);
       throw classified.code === "provider_error" ? new GmailAuthorizationError("invalid_identity", true) : classified;
@@ -134,7 +134,7 @@ export async function checkGmailRefresh(
     if (typeof userinfo !== "object" || userinfo === null || Array.isArray(userinfo)) {
       throw new GmailAuthorizationError("invalid_identity", true);
     }
-    const identity = verifyMailboxClaims(userinfo as MailboxClaims, config.senderEmail);
+    const identity = verifyMailboxClaims(userinfo as MailboxClaims, config);
     verifyAccessTokenInfo(info, config.clientId, identity.googleSubject);
     return {
       ...identity,
